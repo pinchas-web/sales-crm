@@ -47,6 +47,8 @@ export interface Permissions {
   manageUsers: boolean;
   /** שולח שאלונים ללקוחות ורואה את התשובות (כולל אבחון מנטלי — מידע אישי רגיש) */
   questionnaires: boolean;
+  /** שולח דיוור במייל לרשימה, מייבא רשימות ומנהל את רשימת ההסרה (כתיבת טיוטות: הרשאת שיווק) */
+  sendEmail: boolean;
   /** מפתחות קונפיגורציה שמותר לשמור */
   configKeys: ConfigKey[];
 }
@@ -65,21 +67,21 @@ export const PERMISSIONS: Record<Role, Permissions> = {
     tabs: ALL_TABS,
     allRecords: true, deleteLeads: true,
     viewCourses: true, editCourses: true, marketing: true, editProducts: true,
-    seeAllMoney: true, manageUsers: true, questionnaires: true,
+    seeAllMoney: true, manageUsers: true, questionnaires: true, sendEmail: true,
     configKeys: ['users', ...OFFICE_CONFIG],
   },
   office_manager: {
     tabs: ALL_TABS,
     allRecords: true, deleteLeads: true,
     viewCourses: true, editCourses: false, marketing: true, editProducts: true,
-    seeAllMoney: true, manageUsers: false, questionnaires: true,
+    seeAllMoney: true, manageUsers: false, questionnaires: true, sendEmail: false,
     configKeys: OFFICE_CONFIG,
   },
   secretary: {
     tabs: ['home', 'leads', 'tasks', 'chat', 'products', 'clients'],
     allRecords: true, deleteLeads: false,
     viewCourses: false, editCourses: false, marketing: false, editProducts: false,
-    seeAllMoney: false, manageUsers: false, questionnaires: false,
+    seeAllMoney: false, manageUsers: false, questionnaires: false, sendEmail: false,
     configKeys: [],
   },
   salesperson: {
@@ -87,7 +89,7 @@ export const PERMISSIONS: Record<Role, Permissions> = {
     tabs: ['home', 'leads', 'tasks', 'chat', 'products'],
     allRecords: false, deleteLeads: false,
     viewCourses: false, editCourses: false, marketing: false, editProducts: false,
-    seeAllMoney: false, manageUsers: false, questionnaires: false,
+    seeAllMoney: false, manageUsers: false, questionnaires: false, sendEmail: false,
     configKeys: [],
   },
 };

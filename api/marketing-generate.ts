@@ -1,5 +1,6 @@
 /**
  * POST /api/marketing-generate
+ * (וגם /api/marketing-generate?route=email — דיוור במייל, ראו api/_lib/emailHandler.ts)
  * מקבל חומר גולמי + הקשר מאגר ידע, מחזיר 5 מסרים שיווקיים (פלטפורמה אחת כל אחד).
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -7,6 +8,7 @@ import { validateRequest } from './_lib/auth';
 import Anthropic from '@anthropic-ai/sdk';
 import { permsFor } from './_lib/permissions';
 import { consumeAiQuota } from './_lib/aiUsage';
+import emailHandler from './_lib/emailHandler';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -14,6 +16,9 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 type KnowledgeItem = { category: string; title: string; content: string };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // דיוור במייל יושב על אותה פונקציה, כדי לא לעבור את מגבלת 12 הפונקציות של Vercel
+  const route = req.query?.route ?? new URL(req.url ?? '', 'http://x').searchParams.get('route');
+  if (route === 'email') return emailHandler(req, res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const crmUser = await validateRequest(req.headers.authorization);

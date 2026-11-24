@@ -14,6 +14,7 @@ import type { UserRole } from './types';
 import type { ContractData, ContractRecord, ContractStatus } from '../api/_lib/contractTypes';
 import type { QRecord } from '../api/_lib/questionnaireTypes';
 import type { QuestionnaireId } from '../api/_lib/questionnaireDefs';
+import type { Audience } from '../api/_lib/emailTemplate';
 
 // ── Supabase client ──────────────────────────────────────────────────────────
 // VITE_* משתנים נחשפים לדפדפן — anon key בלבד (לא service role!)
@@ -347,3 +348,68 @@ export async function apiDeleteQuestionnaire(token: string): Promise<void> {
 export async function apiQuestionnairePdfUrl(token: string): Promise<string> {
   return (await qCall<{ url: string }>({ query: `?pdf=${token}` })).url;
 }
+
+// ── דיוור במייל ───────────────────────────────────────────────────────────────
+// מוגש דרך /api/marketing-generate?route=email (ראו api/_lib/emailHandler.ts)
+
+export type CampaignStatus = 'draft' | 'sending' | 'paused' | 'sent';
+
+export interface EmailCampaign {
+  id: string;
+  name: string;
+  subject: string;
+  preheader: string;
+  body: string;
+  audience: Audience;
+  status: CampaignStatus;
+  total: number;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface CampaignStats {
+  total: number; queued: number; sending: number; sent: number; failed: number; uncertain: number;
+  delivered: number; opened: number; clicked: number; bounced: number; complained: number; unsubscribed: number;
+}
+
+export interface EmailConfig {
+  configured: boolean;
+  canSend: boolean;
+  fromEmail: string;
+  fromName: string;
+  hasContact: boolean;
+  tracking: boolean;
+  webhookUrl?: string;
+}
+
+async function emailCall<T>(init: RequestInit & { query?: string } = {}): Promise<T> {
+  const res = await fetch(`/api/marketing-generate?route=email${init.query ?? ''}`, { ...init, headers: await authHeaders() });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(body?.error === 'server_error' ? 'שגיאה בשרת. נסו שוב בעוד רגע.' : body?.error ?? `שגיאה ${res.status}`) as Error & { count?: number };
+    if (typeof body?.count === 'number') err.count = body.count;
+    throw err;
+  }
+  return body as T;
+}
+
+const emailPost = <T>(body: Record<string, unknown>) => emailCall<T>({ method: 'POST', body: JSON.stringify(body) });
+
+export const emailApi = {
+  config: () => emailCall<EmailConfig>({ query: '&config=1' }),
+  list: async () => (await emailCall<{ items: EmailCampaign[] }>({ query: '&list=1' })).items,
+  get: (id: string) => emailCall<{ campaign: EmailCampaign; stats: CampaignStats | null; failures: { email: string; status: string; error: string }[] }>({ query: `&campaign=${encodeURIComponent(id)}` }),
+  save: async (campaign: Partial<EmailCampaign>) => (await emailPost<{ campaign: EmailCampaign }>({ action: 'save', campaign })).campaign,
+  remove: (id: string) => emailPost<{ ok: true }>({ action: 'delete', id }),
+  audience: (audience: Audience) => emailPost<{ count: number; suppressedCount: number; invalidCount: number; sample: { email: string; name: string }[] }>({ action: 'audience', audience }),
+  test: (p: { to: string[]; subject: string; preheader: string; body: string; testName?: string }) => emailPost<{ ok: true; to: string[] }>({ action: 'test', ...p }),
+  start: (id: string, expectedCount: number) => emailPost<{ ok: true; total: number }>({ action: 'start', id, expectedCount }),
+  batch: (id: string) => emailPost<{ sent: number; failed: number; status: CampaignStatus; stats: CampaignStats }>({ action: 'batch', id }),
+  pause: (id: string) => emailPost<{ ok: true; status: CampaignStatus }>({ action: 'pause', id }),
+  resume: (id: string) => emailPost<{ ok: true; status: CampaignStatus }>({ action: 'resume', id }),
+  suppressions: () => emailCall<{ total: number; byReason: Record<string, number>; recent: { email: string; reason: string; detail: string; created_at: string }[]; subscribers: number }>({ query: '&suppressions=1' }),
+  importList: (p: { text: string; consent: string; listName: string }) => emailPost<{ imported: number; bad: string[]; badCount: number }>({ action: 'import', ...p }),
+  suppress: (email: string) => emailPost<{ ok: true }>({ action: 'suppress', email }),
+  unsuppress: (email: string) => emailPost<{ ok: true }>({ action: 'unsuppress', email }),
+};
