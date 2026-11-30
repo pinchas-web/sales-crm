@@ -137,11 +137,13 @@ function MeetingRow({ m, showDate, ...c }: CommonProps & { m: Meeting; showDate?
           <p className="text-sm text-gray-500 truncate">
             {[type || 'פגישה', m.link ? 'זום' : m.place, usage && `${usage.used}/${usage.total} בחבילה`].filter(Boolean).join(' · ')}
           </p>
+          <span className="flex flex-wrap gap-1.5 mt-1">
+            <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${STATUS_STYLE[m.status]}`}>{MEETING_STATUS_LABELS[m.status]}</span>
+            {c.canPay && pay && <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${pay === 'paid' ? 'bg-green-50 text-green-800 border-green-200' : pay === 'waiting' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`}>{PAYMENT_LABELS[pay]}</span>}
+          </span>
         </div>
-        <span className={`shrink-0 text-xs font-bold px-2 py-1 rounded-full border ${STATUS_STYLE[m.status]}`}>{MEETING_STATUS_LABELS[m.status]}</span>
-        {c.canPay && pay && <span className={`shrink-0 text-xs font-bold px-2 py-1 rounded-full border ${pay === 'paid' ? 'bg-green-50 text-green-800 border-green-200' : pay === 'waiting' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`}>{PAYMENT_LABELS[pay]}</span>}
       </button>
-      <div className="flex gap-2 shrink-0 sm:mr-0 mr-[4.75rem]">
+      <div className="flex flex-wrap gap-2 shrink-0 sm:mr-0 mr-[4.75rem]">
         {m.status === 'scheduled' && m.date <= c.today && (
           <button onClick={() => c.onEdit({ ...m, status: 'held' })}
             className="text-sm font-semibold px-3 py-1.5 rounded-xl bg-green-50 text-green-800 border border-green-200 hover:bg-green-100">התקיימה ✓</button>

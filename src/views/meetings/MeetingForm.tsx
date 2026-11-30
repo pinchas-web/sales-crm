@@ -13,7 +13,7 @@ import { STATUS_STYLE, type FollowUpDraft } from './shared';
 
 
 
-const field = 'border border-gray-300 rounded-xl px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-500';
+const field = 'border border-gray-300 rounded-[12px] px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-500';
 const label = 'block text-sm font-semibold text-gray-700 mb-1';
 
 export default function MeetingForm({
@@ -91,7 +91,7 @@ export default function MeetingForm({
         {/* חבילה */}
         {m.leadId && product?.sessionCount ? (
           pkg ? (
-            <div className={`rounded-xl border p-3 ${overUsed ? 'border-red-300 bg-red-50' : 'border-amber-200 bg-amber-50/60'}`}>
+            <div className={`rounded-[12px] border p-3 ${overUsed ? 'border-red-300 bg-red-50' : 'border-amber-200 bg-amber-50/60'}`}>
               <p className="font-bold text-gray-900">חבילת {product.name}</p>
               <p className="text-gray-700">
                 נוצלו {usage!.used} מתוך {usage!.total} · {overUsed ? <b className="text-red-700">חריגה של {-usage!.remaining!}</b> : <>נשארו <b>{usage!.remaining}</b></>}
@@ -99,23 +99,23 @@ export default function MeetingForm({
               {m.status !== 'held' && <p className="text-sm text-gray-500">הפגישה תרד מהחבילה כשתסמן "התקיימה".</p>}
             </div>
           ) : (
-            <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-gray-700">
+            <div className="rounded-[12px] border border-gray-200 bg-gray-50 p-3 text-gray-700">
               <p>ל{lead?.name} עוד אין רכישה רשומה של {product.name}.</p>
               {canPay && <button type="button" onClick={openPackage} className="mt-1 font-semibold text-[#821828] hover:underline">+ רישום רכישת החבילה ({product.sessionCount} פגישות)</button>}
             </div>
           )
         ) : null}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div>
+        <div className="flex flex-wrap gap-3">
+          <div className="flex-1 min-w-[9rem]">
             <label className={label} htmlFor="mt-date">תאריך *</label>
             <input id="mt-date" type="date" value={m.date} onChange={e => set({ date: e.target.value })} className={field} />
           </div>
-          <div>
+          <div className="flex-1 min-w-[7rem]">
             <label className={label} htmlFor="mt-time">שעה *</label>
             <input id="mt-time" type="time" value={m.time} onChange={e => set({ time: e.target.value })} className={field} />
           </div>
-          <div className="col-span-2 sm:col-span-1">
+          <div className="flex-1 min-w-[8rem]">
             <label className={label} htmlFor="mt-dur">משך</label>
             <select id="mt-dur" value={m.durationMin} onChange={e => set({ durationMin: Number(e.target.value) })} className={field}>
               {[...new Set([...DURATIONS, m.durationMin])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{d < 60 ? `${d} דקות` : d === 60 ? 'שעה' : d === 90 ? 'שעה וחצי' : d === 120 ? 'שעתיים' : `${d} דקות`}</option>)}
@@ -139,7 +139,7 @@ export default function MeetingForm({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="סטטוס">
             {(Object.keys(MEETING_STATUS_LABELS) as MeetingStatus[]).map(s => (
               <button key={s} type="button" role="radio" aria-checked={m.status === s} onClick={() => set({ status: s })}
-                className={`rounded-xl border py-2 font-semibold transition-all ${m.status === s ? `${STATUS_STYLE[s]} ring-2 ring-offset-1 ring-amber-400` : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
+                className={`rounded-[12px] border py-2 font-semibold transition-all ${m.status === s ? `${STATUS_STYLE[s]} ring-2 ring-offset-1 ring-amber-400` : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
                 {MEETING_STATUS_LABELS[s]}
               </button>
             ))}
@@ -147,7 +147,7 @@ export default function MeetingForm({
         </div>
 
         {m.status === 'held' && !m.followUpTaskId && (
-          <div className="rounded-xl border border-green-200 bg-green-50/60 p-3 space-y-2">
+          <div className="rounded-[12px] border border-green-200 bg-green-50/60 p-3 space-y-2">
             <label className="flex items-center gap-2 font-semibold text-gray-800">
               <input type="checkbox" checked={wantFollowUp} onChange={e => setWantFollowUp(e.target.checked)} className="w-5 h-5 accent-green-700" />
               ליצור משימת המשך
@@ -186,11 +186,11 @@ export default function MeetingForm({
 
         <div className="flex flex-wrap gap-2 pt-2 border-t">
           <button type="button" onClick={submit}
-            className="flex-1 min-w-40 bg-[#821828] text-white rounded-xl py-3 font-bold text-base hover:bg-[#5A0F1B] shadow-sm">
+            className="flex-1 min-w-40 bg-[#821828] text-white rounded-[12px] py-3 font-bold text-base hover:bg-[#5A0F1B] shadow-sm">
             {isNew ? 'קביעת הפגישה' : 'שמירה'}
           </button>
-          <button type="button" onClick={onClose} className="px-5 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50">ביטול</button>
-          {!isNew && <button type="button" onClick={() => setConfirmDel(true)} className="px-4 rounded-xl text-red-700 hover:bg-red-50">מחיקה</button>}
+          <button type="button" onClick={onClose} className="px-5 rounded-[12px] border border-gray-300 text-gray-700 hover:bg-gray-50">ביטול</button>
+          {!isNew && <button type="button" onClick={() => setConfirmDel(true)} className="px-4 rounded-[12px] text-red-700 hover:bg-red-50">מחיקה</button>}
         </div>
       </div>
       <ConfirmDialog open={confirmDel} message="למחוק את הפגישה? אי אפשר לבטל את זה." onCancel={() => setConfirmDel(false)}
@@ -210,7 +210,7 @@ export function PaymentPicker({ value, onChange }: { value: PaymentStatus | ''; 
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="מצב תשלום">
       {opts.map(([v, l, cls]) => (
         <button key={v || 'none'} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={`rounded-xl border py-2 text-sm font-semibold ${value === v ? `${cls} ring-2 ring-offset-1 ring-amber-400` : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'}`}>
+          className={`rounded-[12px] border py-2 text-sm font-semibold ${value === v ? `${cls} ring-2 ring-offset-1 ring-amber-400` : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'}`}>
           {l}
         </button>
       ))}

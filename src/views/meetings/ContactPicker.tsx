@@ -52,7 +52,7 @@ export default function ContactPicker({ leads, value, onChange, onCreate }: {
 
   if (selected && !open && !adding) {
     return (
-      <div className="flex items-center gap-2 border border-amber-300 bg-amber-50/60 rounded-xl px-3 py-2">
+      <div className="flex items-center gap-2 border border-amber-300 bg-amber-50/60 rounded-[12px] px-3 py-2">
         <div className="flex-1 min-w-0">
           <p className="font-bold text-gray-900 truncate">{selected.name}</p>
           <p className="text-sm text-gray-500" dir="ltr" style={{ textAlign: 'right' }}>{selected.phone}</p>
@@ -65,20 +65,20 @@ export default function ContactPicker({ leads, value, onChange, onCreate }: {
 
   if (adding) {
     return (
-      <div className="border border-amber-300 rounded-xl p-3 space-y-2 bg-amber-50/40">
+      <div className="border border-amber-300 rounded-[12px] p-3 space-y-2 bg-amber-50/40">
         <p className="text-sm font-bold text-gray-800">איש קשר חדש</p>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="שם מלא *" autoFocus
-          className="border border-gray-300 rounded-xl px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
+          className="border border-gray-300 rounded-[12px] px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
         <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="טלפון *" type="tel" inputMode="tel"
-          className="border border-gray-300 rounded-xl px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
+          className="border border-gray-300 rounded-[12px] px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
         <input value={email} onChange={e => setEmail(e.target.value)} placeholder="מייל (לתזכורת במייל, לא חובה)" type="email"
-          className="border border-gray-300 rounded-xl px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
+          className="border border-gray-300 rounded-[12px] px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
         {err && <p className="text-sm text-red-600">{err}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={saveNew}
-            className="flex-1 bg-[#821828] text-white rounded-xl py-2 font-semibold hover:bg-[#5A0F1B]">שמירה ובחירה</button>
+            className="flex-1 bg-[#821828] text-white rounded-[12px] py-2 font-semibold hover:bg-[#5A0F1B]">שמירה ובחירה</button>
           <button type="button" onClick={() => setAdding(false)}
-            className="px-4 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50">ביטול</button>
+            className="px-4 rounded-[12px] border border-gray-300 text-gray-600 hover:bg-gray-50">ביטול</button>
         </div>
       </div>
     );
@@ -97,9 +97,9 @@ export default function ContactPicker({ leads, value, onChange, onCreate }: {
           if (e.key === 'Escape')    setOpen(false);
         }}
         placeholder="הקלד שם או טלפון…"
-        className="border border-gray-300 rounded-xl px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-500" />
+        className="border border-gray-300 rounded-[12px] px-3 py-2 text-base w-full bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-500" />
       {open && (
-        <ul role="listbox" className="absolute z-20 inset-x-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+        <ul role="listbox" className="absolute z-20 inset-x-0 mt-1 bg-white border border-gray-200 rounded-[12px] shadow-lg max-h-64 overflow-y-auto">
           {results.map((l, i) => (
             <li key={l.id} role="option" aria-selected={i === active}
               onMouseDown={e => { e.preventDefault(); pick(l.id); }}
