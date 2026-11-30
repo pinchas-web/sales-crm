@@ -26,6 +26,7 @@ export const SEED_STATE: AppState = {
     { id: 'marketing', visible: true,  order: 8 },
     { id: 'settings',  visible: true,  order: 9 },
     { id: 'finance',   visible: true,  order: 10 },
+    { id: 'meetings',  visible: true,  order: 11 },
   ],
 
   users: [
@@ -241,6 +242,7 @@ export const SEED_STATE: AppState = {
   ],
 
   // ─── Courses (empty by default) ─────────────────────────────────────────────
+  meetings:     [],
   courses:      [],
   lessons:      [],
   contentItems: [],

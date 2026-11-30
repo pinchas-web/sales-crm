@@ -76,6 +76,7 @@ export function getL(key: string, labels: Record<string, string>): string {
 export const DEFAULT_LABELS: Record<string, string> = {
   'app.title':           'CRM',
   'tab.home':            'ראשי',
+  'tab.meetings':        'פגישות',
   'tab.leads':           'לידים',
   'tab.clients':         'קליטת לקוח',
   'tab.products':        'מוצרים',

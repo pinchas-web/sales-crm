@@ -314,11 +314,13 @@ describe('מנהל', () => {
       leads: 'leads', activities: 'activities', tasks: 'tasks', clients: 'clients',
       chatMessages: 'chat_messages', pinnedNotes: 'pinned_notes', courses: 'courses', lessons: 'lessons',
       contentItems: 'content_items', marketingKnowledge: 'marketing_knowledge', marketingMessages: 'marketing_messages',
+      meetings: 'meetings',
     };
     const sample: Record<string, Any> = {
       leads: { assigned_to: 'u1' }, activities: { lead_id: 'l1' }, tasks: { assigned_to: 'u1' },
       clients: { leadId: 'l1' }, chatMessages: { fromUserId: 'u1', readBy: [] }, pinnedNotes: { userId: 'u1' },
       courses: {}, lessons: {}, contentItems: {}, marketingKnowledge: { category: 'style' }, marketingMessages: {},
+      meetings: { leadId: 'l1', date: '2026-12-01', time: '10:00' },
     };
     const changes = Object.fromEntries(COLLECTIONS.map(k => [k, { upsert: [{ id: `new-${k}`, ...sample[k] }], update: [], delete: [] }]));
     await patch(changes);

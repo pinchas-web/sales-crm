@@ -7,6 +7,7 @@ import type { AppState, Task, PinnedNote } from '../types';
 import { TODAY, greeting, getL, getHotLeads, calcCommission, openGoogleCalendar, openWhatsApp, timeAgo, NOTE_COLORS, uid } from '../utils';
 import { Btn, ScoreBadge, Textarea } from '../ui';
 import { permsOf, roleOf } from '../permissions';
+import { israelToday } from '../../api/_lib/meetings';
 
 // ─── KPI Cards ────────────────────────────────────────────────────────────────
 
@@ -314,11 +315,33 @@ function MiniChat({ state, onOpenChat }: { state: AppState; onOpenChat: () => vo
   );
 }
 
+// ─── הפגישות של היום (קיצור למסך הפגישות) ───────────────────────────────────
+
+function TodayMeetingsStrip({ state, onOpen }: { state: AppState; onOpen: () => void }) {
+  const today = israelToday();
+  const todays = state.meetings.filter(m => m.date === today && m.status === 'scheduled').sort((a, b) => a.time.localeCompare(b.time));
+  const nowHM = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
+  const next = todays.find(m => m.time >= nowHM) ?? todays[0];
+  const name = next ? state.leads.find(l => l.id === next.leadId)?.name : '';
+  return (
+    <button onClick={onOpen}
+      className="w-full text-right bg-white rounded-2xl border border-amber-200 shadow-sm px-5 py-4 flex flex-wrap items-center gap-3 hover:border-amber-400 hover:shadow-md transition-all">
+      <span className="text-2xl" aria-hidden="true">📅</span>
+      <span className="flex-1 min-w-48">
+        <span className="block text-lg font-extrabold text-gray-900">{todays.length ? `היום ${todays.length} פגישות` : 'אין פגישות היום'}</span>
+        {next && <span className="block text-gray-600">הבאה: {next.time} עם {name}</span>}
+      </span>
+      <span className="font-semibold text-[#821828]">ליום שלי ←</span>
+    </button>
+  );
+}
+
 // ─── Home Page ────────────────────────────────────────────────────────────────
 
 export default function HomePage({
-  state, onNavigate, onUpdateTask, onAddTask, onAddNote, onDeleteNote, onUpdateNote: _onUpdateNote,
+  state, onNavigate, onUpdateTask, onAddTask, onAddNote, onDeleteNote, onUpdateNote: _onUpdateNote, showMeetings,
 }: {
+  showMeetings?: boolean;
   state: AppState;
   onNavigate: (tab: string) => void;
   onUpdateTask: (id: string, updates: Partial<Task>) => void;
@@ -384,6 +407,8 @@ export default function HomePage({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {kpis.map(k => <KpiCard key={k.label} {...k} />)}
       </div>
+
+      {showMeetings && <TodayMeetingsStrip state={state} onOpen={() => onNavigate('meetings')} />}
 
       {/* Main layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

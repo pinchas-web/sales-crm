@@ -4,6 +4,9 @@
  * שינוי כאן משפיע על כל האפליקציה — כולל PHP ב-WordPress.
  */
 
+import type { Meeting, PaymentStatus } from '../api/_lib/meetings';
+export type { Meeting, MeetingStatus, PaymentStatus } from '../api/_lib/meetings';
+
 // ─── Core Entities ────────────────────────────────────────────────────────────
 
 export type UserRole = 'admin' | 'office_manager' | 'salesperson' | 'secretary';
@@ -131,6 +134,8 @@ export interface Product {
   onboardingSteps: OnboardingStep[];
   active: boolean;
   createdAt: string;
+  /** חבילת פגישות: כמה פגישות כלולות ברכישה (ריק = לא חבילה) */
+  sessionCount?: number;
 }
 
 // ─── Clients (post-sale) ──────────────────────────────────────────────────────
@@ -145,6 +150,8 @@ export interface Client {
   onboardingProgress: Record<string, boolean>; // stepId → done
   customSteps: OnboardingStep[]; // manually added steps
   notes?: string;
+  /** מצב התשלום על החבילה — מנוהל במסך הפגישות */
+  paymentStatus?: PaymentStatus;
 }
 
 // ─── Chat ─────────────────────────────────────────────────────────────────────
@@ -300,6 +307,8 @@ export interface AppState {
   chatMessages: ChatMessage[];
   pinnedNotes: PinnedNote[];
   automationRules: AutomationRule[];
+  // meetings
+  meetings: Meeting[];
   // courses
   courses: Course[];
   lessons: Lesson[];

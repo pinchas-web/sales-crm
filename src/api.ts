@@ -347,3 +347,11 @@ export async function apiDeleteQuestionnaire(token: string): Promise<void> {
 export async function apiQuestionnairePdfUrl(token: string): Promise<string> {
   return (await qCall<{ url: string }>({ query: `?pdf=${token}` })).url;
 }
+
+// ── פגישות: שליחת תזכורות במייל לפגישות של מחר (מה שה-Cron עושה כל יום) ──────
+export interface MeetingReminderResult { date: string; sent: number; noEmail: number; failed: number; notConfigured: boolean }
+export async function apiSendMeetingReminders(): Promise<MeetingReminderResult> {
+  const res = await fetch('/api/state?route=meeting-reminders', { method: 'POST', headers: await authHeaders() });
+  if (!res.ok) throw new Error(`reminders: ${res.status}`);
+  return res.json();
+}

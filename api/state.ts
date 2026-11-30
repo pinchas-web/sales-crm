@@ -13,6 +13,7 @@ import { supabaseAdmin }   from './_lib/supabaseAdmin';
 import { AI_USAGE_CATEGORY } from './_lib/aiUsage';
 import { permsFor, tabsFor } from './_lib/permissions';
 import type { Permissions } from './_lib/permissions';
+import { meetingFromDb, sendTomorrowReminders } from './_lib/meetingReminders';
 
 export interface Viewer {
   uid: string;
@@ -22,6 +23,7 @@ export interface Viewer {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
+    if (routeOf(req) === 'meeting-reminders') return handleMeetingReminders(req, res);
     const crmUser = await validateRequest(req.headers.authorization);
     if (!crmUser) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -46,6 +48,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (err) {
     console.error('[CRM] UNHANDLED EXCEPTION in handler:', err);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+function routeOf(req: VercelRequest): string | undefined {
+  const q = req.query?.route;
+  if (typeof q === 'string') return q;
+  try { return new URL(req.url ?? '', 'http://x').searchParams.get('route') ?? undefined; } catch { return undefined; }
+}
+
+/**
+ * תזכורות במייל לפגישות של מחר — /api/state?route=meeting-reminders
+ * מופעל ע"י Vercel Cron פעם ביום (vercel.json), או בלחיצה במסך הפגישות.
+ * מורשים: Cron (עם CRON_SECRET אם הוגדר), או משתמש מחובר שמנהל תשלומים ופגישות של כולם.
+ * הפעולה לא מזיקה גם אם תופעל פעמיים: מי שכבר קיבל תזכורת לא מקבל שוב.
+ */
+async function handleMeetingReminders(req: VercelRequest, res: VercelResponse) {
+  const auth = req.headers.authorization ?? '';
+  const secret = process.env.CRON_SECRET;
+  const ua = String(req.headers['user-agent'] ?? '');
+  let ok = secret ? auth === `Bearer ${secret}` : ua.startsWith('vercel-cron');
+  if (!ok && auth) {
+    const user = await validateRequest(auth);
+    const p = user ? permsFor(user.role) : null;
+    ok = !!(p?.allRecords && p.meetingPayments);
+  }
+  if (!ok) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const result = await sendTomorrowReminders();
+    return res.status(200).json(result);
+  } catch (err) {
+    console.error('[meetings] reminders FAILED:', err);
+    return res.status(500).json({ error: 'reminders_failed' });
   }
 }
 
@@ -162,6 +196,7 @@ function dbToClient(r: Row): Row {
     onboardingProgress: r.onboarding_progress ?? {},
     customSteps:        r.custom_steps        ?? [],
     notes:              r.notes,
+    paymentStatus:      r.payment_status ?? undefined,
   };
 }
 
@@ -176,8 +211,50 @@ function clientToDb(c: Row): Row {
     onboarding_progress:  c.onboardingProgress ?? {},
     custom_steps:         c.customSteps        ?? [],
     notes:                c.notes              ?? null,
+    // רק כשיש ערך — כך שמירת לקוח לא נכשלת גם לפני שהורצה ההגירה של הפגישות
+    ...(c.paymentStatus !== undefined ? { payment_status: c.paymentStatus || null } : {}),
   };
 }
+
+// ── Meetings ───────────────────────────────────────────────────────────────────
+
+const dbToMeeting = (r: Row): Row => meetingFromDb(r) as unknown as Row;
+
+function meetingToDb(m: Row): Row {
+  const now = new Date().toISOString();
+  return {
+    id:                     m.id,
+    lead_id:                m.leadId,
+    client_id:              m.clientId            || null,
+    product_id:             m.productId           || null,
+    date:                   m.date,
+    time:                   m.time                ?? '10:00',
+    duration_min:           Number(m.durationMin) || 60,
+    place:                  m.place               ?? null,
+    link:                   m.link                ?? null,
+    status:                 m.status              ?? 'scheduled',
+    summary:                m.summary             ?? null,
+    homework:               m.homework            ?? null,
+    payment_status:         m.paymentStatus       || null,
+    assigned_to:            m.assignedTo          ?? '',
+    follow_up_task_id:      m.followUpTaskId      ?? null,
+    wa_reminder_sent_at:    m.waReminderSentAt    ?? null,
+    email_reminder_sent_at: m.emailReminderSentAt ?? null,
+    created_at:             m.createdAt           ?? now,
+    updated_at:             m.updatedAt           ?? now,
+  };
+}
+
+/** מי שלא מנהל תשלומים (נציג) לא מקבל את מצב התשלום בכלל */
+const hidePayment = (r: Row, v: Viewer): Row => {
+  if (v.perms.meetingPayments) return r;
+  const { paymentStatus: _p, ...rest } = r;
+  void _p;
+  return rest;
+};
+
+/** שינוי של מצב תשלום — רק למי שמורשה. השוואה מול הגרסה בשרת */
+const paymentUnchanged = (r: Row, ex?: Row) => (r.paymentStatus || '') === (ex?.paymentStatus || '');
 
 // ── Chat messages ──────────────────────────────────────────────────────────────
 
@@ -407,7 +484,15 @@ export async function handleGet(res: VercelResponse, v: Viewer) {
   const { data: rawClients = [] } = await (all
     ? clientsQ
     : clientsQ.in('lead_id', leadIds.length > 0 ? leadIds : ['__none__']));
-  const clients = (rawClients ?? []).map(dbToClient);
+  const clients = (rawClients ?? []).map(dbToClient).map(c => hidePayment(c, v));
+
+  // פגישות — רק של לידים שהמשתמש רואה. אם הטבלה עוד לא קיימת (לפני ההגירה) — רשימה ריקה.
+  const meetingsQ = supabaseAdmin.from('meetings').select('*');
+  const { data: rawMeetings, error: meetErr } = await (all
+    ? meetingsQ
+    : meetingsQ.in('lead_id', leadIds.length > 0 ? leadIds : ['__none__']));
+  if (meetErr) console.warn('[CRM GET] meetings unavailable:', meetErr.message);
+  const meetings = (rawMeetings ?? []).map(dbToMeeting).map(m => hidePayment(m, v));
 
   // הודעות צ'אט — broadcast + שלו
   const { data: rawChat = [] } = await supabaseAdmin
@@ -481,6 +566,7 @@ export async function handleGet(res: VercelResponse, v: Viewer) {
     activities:   activities   ?? [],
     tasks:        tasks        ?? [],
     clients,
+    meetings,
     chatMessages,
     pinnedNotes,
     // קורסים
@@ -649,9 +735,18 @@ export async function handlePatch(req: VercelRequest, res: VercelResponse, v: Vi
 
     refused += await applyCollection({
       table: 'clients', fromDb: dbToClient, toDb: clientToDb,
-      canWrite: (r, ex) => ownsLead(r.leadId) && (!ex || ownsLead(ex.leadId)),
+      canWrite: (r, ex) => ownsLead(r.leadId) && (!ex || ownsLead(ex.leadId))
+        && (perms.meetingPayments || paymentUnchanged(r, ex)),
       canDelete: () => perms.deleteLeads,
     }, changes.clients);
+
+    // פגישות — כמו פעילויות: רק עם לידים שהמשתמש רואה. תשלומים — רק מי שמורשה.
+    refused += await applyCollection({
+      table: 'meetings', fromDb: dbToMeeting, toDb: meetingToDb,
+      canWrite: (r, ex) => ownsLead(r.leadId) && (!ex || ownsLead(ex.leadId))
+        && (perms.meetingPayments || paymentUnchanged(r, ex)),
+      canDelete: ex => ownsLead(ex.leadId),
+    }, changes.meetings);
 
     // צ'אט: הכותב (או מנהל) עורך הודעה; כל מי שרואה הודעה רק מסמן אותה כנקראה.
     // read_by תמיד מתאחד עם מה שבשרת — שני קוראים לא דורסים זה את זה.
