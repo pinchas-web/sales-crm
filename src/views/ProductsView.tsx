@@ -272,6 +272,12 @@ function ProductDetailModal({ product, onClose, onSave, onDelete }: {
                 <Input value={String(form.price)} onChange={v => setForm(f => ({ ...f, price: Number(v) || 0 }))} type="number" placeholder="מחיר (₪)" />
                 <Input value={form.category} onChange={v => setForm(f => ({ ...f, category: v }))} placeholder="קטגוריה" />
               </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <span className="whitespace-nowrap">כמה פגישות בחבילה</span>
+                <Input value={form.sessionCount ? String(form.sessionCount) : ''} type="number"
+                  onChange={v => setForm(f => ({ ...f, sessionCount: Math.max(0, Math.floor(Number(v))) || undefined }))}
+                  placeholder="ריק = לא חבילה" className="max-w-40" />
+              </label>
             </div>
           </div>
           <div>

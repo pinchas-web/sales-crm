@@ -210,6 +210,7 @@ function FieldsTab({ state, onUpdate }: { state: AppState; onUpdate: (s: AppStat
 
 const ALL_TABS_PERMS = [
   { id: 'home',     icon: '🏠', label: 'ראשי'   },
+  { id: 'meetings', icon: '📅', label: 'פגישות' },
   { id: 'leads',    icon: '👤', label: 'לידים'  },
   { id: 'clients',  icon: '🎓', label: 'קליטה'  },
   { id: 'products', icon: '📦', label: 'מוצרים' },
@@ -839,7 +840,7 @@ function InterfaceTab({ state, onUpdate }: { state: AppState; onUpdate: (s: AppS
   }
 
   const importantLabels = [
-    'app.title', 'tab.home', 'tab.leads', 'tab.clients', 'tab.products',
+    'app.title', 'tab.home', 'tab.meetings', 'tab.leads', 'tab.clients', 'tab.products',
     'tab.tasks', 'tab.data', 'tab.chat', 'tab.settings',
     'kpi.active_leads', 'kpi.won_month', 'kpi.commission', 'kpi.today_tasks',
     'btn.add_lead', 'home.sub',

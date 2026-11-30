@@ -13,7 +13,7 @@ import type { AppState } from './types';
 
 export const COLLECTIONS = [
   'leads', 'activities', 'tasks', 'clients', 'chatMessages', 'pinnedNotes',
-  'courses', 'lessons', 'contentItems', 'marketingKnowledge', 'marketingMessages',
+  'courses', 'lessons', 'contentItems', 'marketingKnowledge', 'marketingMessages', 'meetings',
 ] as const;
 
 export const CONFIG_KEYS = [

@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/state?route=meeting-reminders", "schedule": "0 15 * * *" }
+  ],
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
