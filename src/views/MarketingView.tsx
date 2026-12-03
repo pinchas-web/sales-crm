@@ -23,9 +23,9 @@ export default function MarketingView({ state, onUpdate }: Props) {
   return (
     <div className="flex flex-col h-full" dir="rtl">
       {/* כותרת */}
-      <div className="flex items-center justify-between px-4 pt-4 pb-0">
+      <div className="flex flex-col items-start gap-2 px-3 pt-3 pb-0 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:pt-4">
         <h2 className="text-lg font-bold text-gray-800">📣 שיווק</h2>
-        <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
+        <div className="flex flex-wrap gap-1 bg-gray-100 rounded-xl p-1">
           {TABS.map(tab => (
             <button
               key={tab.id}
