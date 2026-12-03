@@ -9,11 +9,11 @@ const mock = vi.hoisted(() => ({
 vi.mock('../api/_lib/auth', () => ({ validateRequest: mock.validateRequest }));
 vi.mock('../api/_lib/supabaseAdmin', () => ({ supabaseAdmin: { from: mock.from } }));
 
-import handler from '../api/family-members';
+import handler from '../api/state';
 
 function check(method = 'GET') {
   const res = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() };
-  const req = { method, headers: { authorization: 'Bearer test' } } as VercelRequest;
+  const req = { method, query: { view: 'family' }, headers: { authorization: 'Bearer test' } } as VercelRequest;
   return handler(req, res as unknown as VercelResponse).then(() => res);
 }
 

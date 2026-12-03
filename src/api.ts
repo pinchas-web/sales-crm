@@ -357,7 +357,7 @@ export interface FamilyMember {
 }
 
 export async function apiListFamilyMembers(signal?: AbortSignal): Promise<FamilyMember[]> {
-  const res = await fetch('/api/family-members', { headers: await authHeaders(), signal });
+  const res = await fetch('/api/state?view=family', { headers: await authHeaders(), signal });
   if (!res.ok) throw new Error('טעינת משפחת ביזנסתרפיה נכשלה');
   const data: { members: FamilyMember[] } = await res.json();
   return data.members;

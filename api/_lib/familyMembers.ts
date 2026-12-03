@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { validateRequest } from './_lib/auth';
-import { supabaseAdmin } from './_lib/supabaseAdmin';
+import { validateRequest } from './auth';
+import { supabaseAdmin } from './supabaseAdmin';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'private, no-store');

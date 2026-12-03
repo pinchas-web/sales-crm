@@ -11,6 +11,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { validateRequest } from './_lib/auth';
 import { supabaseAdmin }   from './_lib/supabaseAdmin';
 import { AI_USAGE_CATEGORY } from './_lib/aiUsage';
+import familyMembers from './_lib/familyMembers';
 import { permsFor, tabsFor } from './_lib/permissions';
 import type { Permissions } from './_lib/permissions';
 
@@ -21,6 +22,7 @@ export interface Viewer {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query?.view === 'family') return familyMembers(req, res);
   try {
     const crmUser = await validateRequest(req.headers.authorization);
     if (!crmUser) {
