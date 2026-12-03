@@ -36,7 +36,7 @@ export function WooConnectButton({ connected, stale }: { connected: boolean; sta
     <p>חיבור WooCommerce יוסיף את תכולת החנות. קליטה, סילבוס ומסמכים נשארים ב־CRM.</p>
     {!link ? <Btn onClick={() => void start()} size="sm" disabled={busy}>{busy ? 'מכין חיבור…' : 'חבר WooCommerce'}</Btn> :
       <><p className="mt-1">החנות תבקש הרשאת REST לקריאה ולכתיבה בהתאם להרשאות המשתמש שלך. ה־CRM משתמש בה למוצרים בלבד.</p>
-      <a href={link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex font-semibold text-blue-700 underline">פתח את אישור החיבור באתר ↗</a></>}
+      <a href={link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center font-semibold text-blue-700 underline">פתח את אישור החיבור באתר ↗</a></>}
     {message && <p role="alert" className="text-red-700">{message}</p>}
   </div>;
 }

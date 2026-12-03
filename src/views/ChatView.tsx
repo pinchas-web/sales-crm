@@ -202,9 +202,9 @@ export default function ChatView({
   const activeMessages = getChannelMessages(activeChannel);
 
   return (
-    <div className="flex h-[calc(100vh-160px)] min-h-[500px] bg-white rounded-2xl border shadow-sm overflow-hidden">
+    <div className="crm-chat flex h-[calc(100vh-160px)] min-h-[500px] bg-white rounded-2xl border shadow-sm overflow-hidden">
       {/* Sidebar — channels */}
-      <div className="w-64 shrink-0 border-l bg-gray-50 flex flex-col">
+      <div className="crm-chat-sidebar w-64 shrink-0 border-l bg-gray-50 flex flex-col">
         {/* Header */}
         <div className="p-4 border-b">
           <h2 className="font-bold text-gray-800">💬 צ'אט צוות</h2>
@@ -212,7 +212,7 @@ export default function ChatView({
         </div>
 
         {/* Channels list */}
-        <div className="flex-1 overflow-y-auto p-2">
+        <div className="crm-chat-channels flex-1 overflow-y-auto p-2">
           {/* Group channel */}
           <button
             onClick={() => setActiveChannel(null)}
@@ -267,7 +267,7 @@ export default function ChatView({
       </div>
 
       {/* Chat area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="crm-chat-thread flex-1 flex flex-col min-w-0">
         {/* Channel header */}
         <div className="p-4 border-b bg-white flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center text-sm font-bold text-blue-700">

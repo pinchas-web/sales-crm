@@ -222,7 +222,19 @@ export default function App() {
 
   // ── CRM state ─────────────────────────────────────────────────────────────
   const [state, setState]                     = useState<AppState>(SEED_STATE);
-  const [activeTab, setActiveTab]             = useState('home');
+  const [wooReturn] = useState<'returned' | 'denied' | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    return query.get('woo') === 'return' ? (query.get('success') === '0' ? 'denied' : 'returned') : null;
+  });
+  const [activeTab, setActiveTab] = useState(wooReturn ? 'products' : 'home');
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!wooReturn) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('woo') !== 'return') return;
+    for (const key of ['woo', 'success', 'user_id']) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, '', url);
+  }, [wooReturn]);
   const [pendingOnboarding, setPendingOnboarding] = useState<Lead | null>(null);
   const [loading, setLoading]                 = useState(true);
   const [viewAsId, setViewAsId]               = useState<string | null>(null);
@@ -748,11 +760,11 @@ export default function App() {
   const effectiveState = viewAsId ? { ...state, currentUserId: viewAsId, currentUserRole: navRole } : state;
 
   return (
-    <div className="min-h-screen bg-gray-100 text-right" dir="rtl">
+    <div className="crm-shell min-h-screen bg-gray-100 text-right" dir="rtl">
       {/* Sticky top wrapper: view-as banner + header */}
-      <div className="sticky top-0 z-40">
+      <div className="crm-sticky sticky top-0 z-40">
         {viewAsId && (
-          <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 flex items-center gap-3" dir="rtl">
+          <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 flex flex-wrap items-center gap-3" dir="rtl">
             <span className="text-amber-800 font-semibold text-sm">
               👁️ צופה כ: {state.users.find(u => u.id === viewAsId)?.name}
             </span>
@@ -767,7 +779,7 @@ export default function App() {
 
       {/* Header */}
       <header className="brand-glass-header text-white transition-all">
-        <div className="max-w-screen-2xl mx-auto px-4 py-2.5 flex items-center gap-3">
+        <div className="crm-header-row max-w-screen-2xl mx-auto px-4 py-2.5 flex items-center gap-3">
           <div className="flex items-center gap-2 ml-2 shrink-0 select-none">
             <span className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500/30 to-amber-200/20 border border-amber-300/40 flex items-center justify-center text-sm shadow-xs">
               ⚡
@@ -776,7 +788,7 @@ export default function App() {
               {getLabel('app.title')}
             </h1>
           </div>
-          <nav className="flex-1 flex items-center gap-1 overflow-x-auto scrollbar-hide py-0.5">
+          <nav aria-label="ניווט ראשי" className="crm-desktop-nav flex-1 flex items-center gap-1 overflow-x-auto scrollbar-hide py-0.5">
             {navShared.map(tab => (
               <NavButton key={tab.id} icon={tab.icon} label={tabLabel(tab)}
                 active={shownTab === tab.id} onClick={() => setActiveTab(tab.id)}
@@ -790,20 +802,45 @@ export default function App() {
             ))}
           </nav>
           {/* UserBadge */}
-          <span className="text-[11px] text-white/70 whitespace-nowrap" title={saveStatus === 'error' ? 'השמירה נכשלה — ננסה שוב אוטומטית' : undefined}>
+          <span className="crm-save-status text-[11px] text-white/70 whitespace-nowrap" title={saveStatus === 'error' ? 'השמירה נכשלה — ננסה שוב אוטומטית' : undefined}>
             {saveStatus === 'saving' ? 'שומר…' : saveStatus === 'error' ? '⚠️ לא נשמר' : '✓ נשמר'}
           </span>
           {canOpenSettings && (
             <button onClick={() => setActiveTab('settings')} title="הגדרות" aria-label="הגדרות"
-              className={`brand-nav-btn px-2 py-1.5 text-sm cursor-pointer select-none shrink-0 ${shownTab === 'settings' ? 'brand-nav-active' : 'hover:bg-white/10'}`}>
+              className={`crm-desktop-settings brand-nav-btn px-2 py-1.5 text-sm cursor-pointer select-none shrink-0 ${shownTab === 'settings' ? 'brand-nav-active' : 'hover:bg-white/10'}`}>
               ⚙️
             </button>
           )}
+          <details className="crm-mobile-menu" ref={mobileMenu}>
+            <summary>☰ תפריט</summary>
+            <nav aria-label="ניווט בטלפון" className="crm-mobile-panel" onKeyDown={event => {
+              if (event.key === 'Escape' && mobileMenu.current) {
+                mobileMenu.current.open = false;
+                mobileMenu.current.querySelector('summary')?.focus();
+              }
+            }}>
+              {visibleTabs.map(tab => (
+                <button type="button" key={tab.id} aria-current={shownTab === tab.id ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (mobileMenu.current) {
+                      mobileMenu.current.open = false;
+                      mobileMenu.current.querySelector('summary')?.focus();
+                    }
+                    window.scrollTo(0, 0);
+                  }}>
+                  <span aria-hidden="true">{tab.icon}</span> {tabLabel(tab)}
+                  {tab.id === 'tasks' && overdueTasks > 0 && <small>{overdueTasks}</small>}
+                  {tab.id === 'chat' && unreadChat > 0 && <small>{unreadChat}</small>}
+                </button>
+              ))}
+            </nav>
+          </details>
           <UserBadge state={state} />
         </div>
         {/* תתי המחלקה — רק למחלקה שיש בה יותר מאחת שהתפקיד רואה */}
         {activeDept && activeDept.sections.length > 1 && (
-          <div className="max-w-screen-2xl mx-auto px-4 pb-2 flex items-center gap-1 overflow-x-auto scrollbar-hide">
+          <div className="crm-desktop-nav max-w-screen-2xl mx-auto px-4 pb-2 flex items-center gap-1 overflow-x-auto scrollbar-hide">
             {activeDept.sections.map(tab => (
               <NavButton key={tab.id} icon={tab.icon} label={tabLabel(tab)}
                 active={shownTab === tab.id} onClick={() => setActiveTab(tab.id)} badge={0} />
@@ -814,7 +851,7 @@ export default function App() {
       </div>{/* end sticky top wrapper */}
 
       {/* Main */}
-      <main className="max-w-screen-2xl mx-auto px-4 py-6">
+      <main className="crm-main max-w-screen-2xl mx-auto px-4 py-6">
         {shownTab === 'home' && (
           <HomePage
             state={effectiveState}
@@ -846,7 +883,7 @@ export default function App() {
           <ClientsView state={effectiveState} onSaveClient={handleSaveClient} />
         )}
         {shownTab === 'products' && (
-          <ProductsView state={effectiveState} onSaveProduct={handleSaveProduct} onDeleteProduct={handleDeleteProduct} canEdit={!!navPerms?.editProducts} />
+          <ProductsView wooReturn={wooReturn} state={effectiveState} onSaveProduct={handleSaveProduct} onDeleteProduct={handleDeleteProduct} canEdit={!!navPerms?.editProducts} />
         )}
         {shownTab === 'tasks' && (
           <TasksView
@@ -885,7 +922,7 @@ export default function App() {
       </main>
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white text-sm font-semibold px-5 py-3 rounded-xl shadow-lg" dir="rtl" role="status">
+        <div className="crm-toast fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white text-sm font-semibold px-5 py-3 rounded-xl shadow-lg" dir="rtl" role="status">
           {toast}
         </div>
       )}

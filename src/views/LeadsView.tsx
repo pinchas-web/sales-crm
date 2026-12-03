@@ -162,7 +162,7 @@ function LeadDetailDrawer({ lead, state, onClose, onUpdateLead, onAddActivity, o
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex" dir="rtl">
+    <div className="crm-lead-drawer fixed inset-0 z-40 flex" dir="rtl">
       <div className="flex-1 bg-black/40" onClick={onClose} />
       <div className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl flex flex-col">
         {/* Header */}
@@ -1205,7 +1205,7 @@ function TableViewLeads({ state, onLeadClick, onUpdateLead, onAddLead, onBulkUpd
           </label>
           <Btn onClick={onAddLead} className="self-end">+ ליד חדש</Btn>
         </div>
-        <div className="pt-2 border-t flex flex-wrap gap-3">
+        <div className="crm-lead-table-settings pt-2 border-t flex flex-wrap gap-3">
           {TABLE_COLS.map(c => (
             <label key={c.key} className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
               <input type="checkbox" checked={visCols[c.key] !== false}
@@ -1238,8 +1238,22 @@ function TableViewLeads({ state, onLeadClick, onUpdateLead, onAddLead, onBulkUpd
         </div>
       )}
 
+      {/* Cards for touch use; use the full table for bulk actions. */}
+      <div className="crm-lead-cards">
+        {leads.length === 0 && <p className="rounded-xl bg-white p-4 text-gray-500">אין לידים להצגה</p>}
+        {leads.map(lead => (
+          <button type="button" key={lead.id} onClick={() => onLeadClick(lead)}
+            className="w-full rounded-xl border bg-white p-3 text-right">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-base text-blue-800">{lead.name}</strong>
+              <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">{display(lead, 'status')}</span>
+            </span>
+            <span className="mt-1 block text-sm text-gray-600">{lead.followUpAt ? 'מעקב: ' + display(lead, 'followUpAt') : 'לא נקבע מעקב'}</span>
+          </button>
+        ))}
+      </div>
       {/* Table */}
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="crm-lead-table bg-white rounded-xl border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b">
@@ -1347,6 +1361,7 @@ export default function LeadsView({
   const [addOpen, setAddOpen] = useState(false);
   const [addStatus, setAddStatus] = useState<string | undefined>();
   const [csvOpen, setCsvOpen] = useState(false);
+  const [mobileLeadTable, setMobileLeadTable] = useState(false);
 
   function openAdd(statusId?: string) { setAddStatus(statusId); setAddOpen(true); }
   function handleStatusChange(id: string, status: string) { onUpdateLead(id, { status }); }
@@ -1356,7 +1371,7 @@ export default function LeadsView({
   }
 
   return (
-    <div>
+    <div className={mobileLeadTable ? "crm-leads crm-show-lead-table" : "crm-leads"}>
       {/* Toolbar */}
       <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
         <div className="flex items-center gap-2.5">
@@ -1365,7 +1380,7 @@ export default function LeadsView({
             {state.leads.length} סה״כ
           </span>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex rounded-xl border border-gray-200/80 p-0.5 bg-gray-100 shadow-2xs">
             {(['table', 'kanban'] as ViewMode[]).map(m => (
               <button key={m} onClick={() => setMode(m)}
@@ -1379,6 +1394,10 @@ export default function LeadsView({
         </div>
       </div>
 
+      {mode === 'table' && <button type="button" className="crm-lead-view-toggle text-sm font-semibold text-blue-800"
+        aria-pressed={mobileLeadTable} onClick={() => setMobileLeadTable(value => !value)}>
+        {mobileLeadTable ? 'הצג כרטיסים' : 'הצג טבלה ועריכה מרובה'}
+      </button>}
       {mode === 'table' ? (
         <TableViewLeads state={state} onLeadClick={setSelectedLead} onUpdateLead={onUpdateLead} onAddLead={() => openAdd()} onBulkUpdateLeads={onBulkUpdateLeads} onBulkDeleteLeads={onBulkDeleteLeads} />
       ) : (

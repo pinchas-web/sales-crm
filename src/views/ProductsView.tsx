@@ -333,13 +333,14 @@ function ProductDetailModal({ product, onClose, onSave, onDelete, canWriteWoo }:
 // ─── Products View ────────────────────────────────────────────────────────────
 
 export default function ProductsView({
-  state, onSaveProduct, onDeleteProduct, canEdit,
+  state, onSaveProduct, onDeleteProduct, canEdit, wooReturn,
 }: {
   state: AppState;
   onSaveProduct: (p: Product) => void;
   onDeleteProduct: (id: string) => void;
   /** מנהל וניהול משרד עורכים; נציג ומזכירות צופים בלבד (כרטיס מידע, בלי עורך) */
   canEdit: boolean;
+  wooReturn?: 'returned' | 'denied' | null;
 }) {
   const [selected, setSelected] = useState<Product | 'new' | null>(null);
 
@@ -356,6 +357,9 @@ export default function ProductsView({
       </div>
 
       {state.currentUserRole === 'admin' && state.wooCatalog && <div className="mb-4">
+        {wooReturn && !state.wooCatalog.connected && <p className="mb-2 text-sm text-amber-800" role="status">
+          {wooReturn === 'denied' ? 'האישור לא ניתן. אפשר להתחיל מחדש מכאן.' : 'חזרת ממסך האישור, אך החיבור עדיין לא אומת. אם לא מופיע “WooCommerce מחובר”, אפשר לרענן את המסך.'}
+        </p>}
         <WooConnectButton connected={state.wooCatalog.connected} stale={state.wooCatalog.stale} />
       </div>}
 
