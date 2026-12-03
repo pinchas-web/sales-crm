@@ -1,3 +1,4 @@
+import type { WooItem } from './wooCatalog';
 /**
  * הגדרות הטיפוסים המרכזיות של המערכת.
  * כל ישות (ליד, משתמש, משימה, מוצר, לקוח, הודעה...) מוגדרת כאן.
@@ -115,6 +116,7 @@ export interface ProductDocument {
 
 export interface Product {
   id: string;
+  woo?: WooItem & { verified: boolean };
   name: string;
   shortDescription: string;
   description: string;
@@ -296,6 +298,7 @@ export interface AppState {
   activities: Activity[];
   tasks: Task[];
   products: Product[];
+  wooCatalog?: { connected: boolean; refreshedAt: string | null; stale: boolean };
   clients: Client[];
   chatMessages: ChatMessage[];
   pinnedNotes: PinnedNote[];

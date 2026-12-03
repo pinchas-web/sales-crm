@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import type { Product } from '../types';
 import { Modal } from '../ui';
+import { WooBuyLink } from './WooProductControls';
 import { openWhatsApp } from '../utils';
 
 export default function ProductInfoModal({ product, onClose }: { product: Product | null; onClose: () => void }) {
@@ -32,7 +33,8 @@ export default function ProductInfoModal({ product, onClose }: { product: Produc
             : <span className="text-3xl opacity-40">📦</span>}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-2xl font-bold text-blue-700">₪{product.price.toLocaleString('he-IL')}</p>
+          <p className="text-2xl font-bold text-blue-700">{product.woo?.price === '' ? 'אין מחיר' : `₪${product.price.toLocaleString('he-IL')}`}</p>
+          <WooBuyLink product={product} />
           {product.category && <p className="text-xs text-gray-400">{product.category}</p>}
           {product.shortDescription && <p className="text-sm text-gray-700 mt-1">{product.shortDescription}</p>}
         </div>

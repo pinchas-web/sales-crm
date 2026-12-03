@@ -7,6 +7,7 @@ import type { AppState, Product, ProductTestimonial, OnboardingStep, ProductDocu
 import { uid } from '../utils';
 import { Btn, Input, Modal, Textarea, EmptyState, Toggle, ConfirmDialog } from '../ui';
 import ProductInfoModal from './ProductInfoModal';
+import { WooBuyLink, WooConnectButton, WooProductControls } from './WooProductControls';
 import { apiUploadCourseFile } from '../api';
 import { CONTRACT_TEMPLATES } from '../../api/_lib/contractTypes';
 
@@ -34,9 +35,11 @@ function ProductCard({ product, onClick }: { product: Product; onClick: () => vo
         </div>
         <p className="text-xs text-gray-500 mb-2 line-clamp-2">{product.shortDescription}</p>
         <div className="flex items-center justify-between">
-          <span className="text-lg font-bold text-blue-700">₪{product.price.toLocaleString('he-IL')}</span>
+          <span className="text-lg font-bold text-blue-700">{product.woo?.price === '' ? 'אין מחיר' : `₪${product.price.toLocaleString('he-IL')}`}</span>
           <span className="text-xs text-gray-400">{product.category}</span>
         </div>
+        {product.woo && <p className="mt-1 text-xs text-gray-500">WooCommerce</p>}
+        <WooBuyLink product={product} />
         <div className="mt-2 flex items-center gap-3 text-xs text-gray-400">
           <span>📋 {product.onboardingSteps.length} שלבי קליטה</span>
           <span>⭐ {product.testimonials.length} ממליצים</span>
@@ -211,9 +214,9 @@ function DocumentsEditor({ product, onChange }: {
 
 // ─── Product Detail Modal ─────────────────────────────────────────────────────
 
-function ProductDetailModal({ product, onClose, onSave, onDelete }: {
+function ProductDetailModal({ product, onClose, onSave, onDelete, canWriteWoo }: {
   product: Product | null; onClose: () => void;
-  onSave: (p: Product) => void; onDelete: (id: string) => void;
+  onSave: (p: Product) => void; onDelete: (id: string) => void; canWriteWoo: boolean;
 }) {
   const isNew = !product;
   const blank = (): Product => ({
@@ -266,10 +269,10 @@ function ProductDetailModal({ product, onClose, onSave, onDelete }: {
               </label>
             </div>
             <div className="flex-1 space-y-2">
-              <Input value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} placeholder="שם המוצר *" />
+              {!form.woo && <Input value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} placeholder="שם המוצר *" />}
               <Input value={form.shortDescription} onChange={v => setForm(f => ({ ...f, shortDescription: v }))} placeholder="תיאור קצר" />
               <div className="grid grid-cols-2 gap-2">
-                <Input value={String(form.price)} onChange={v => setForm(f => ({ ...f, price: Number(v) || 0 }))} type="number" placeholder="מחיר (₪)" />
+                {!form.woo && <Input value={String(form.price)} onChange={v => setForm(f => ({ ...f, price: Number(v) || 0 }))} type="number" placeholder="מחיר (₪)" />}
                 <Input value={form.category} onChange={v => setForm(f => ({ ...f, category: v }))} placeholder="קטגוריה" />
               </div>
             </div>
@@ -278,7 +281,10 @@ function ProductDetailModal({ product, onClose, onSave, onDelete }: {
             <label className="field-label">תיאור מלא</label>
             <Textarea value={form.description} onChange={v => setForm(f => ({ ...f, description: v }))} placeholder="תיאור מפורט של המוצר..." rows={4} />
           </div>
-          <Toggle checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} label="מוצר פעיל (יופיע בבחירת לידים)" />
+          {form.woo ? <WooProductControls product={form} canWrite={canWriteWoo} onUpdated={item => setForm(f => ({
+            ...f, name: item.name, price: Number(item.price) || 0, active: item.status === 'publish' && item.purchasable,
+            woo: { ...item, verified: true },
+          }))} /> : <Toggle checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} label="מוצר פעיל (יופיע בבחירת לידים)" />}
         </div>
       )}
 
@@ -310,11 +316,11 @@ function ProductDetailModal({ product, onClose, onSave, onDelete }: {
 
       <div className="flex justify-between items-center mt-6 pt-4 border-t">
         <div>
-          {!isNew && <Btn variant="danger" size="sm" onClick={() => setDel(true)}>🗑 מחק מוצר</Btn>}
+          {!isNew && !form.woo && <Btn variant="danger" size="sm" onClick={() => setDel(true)}>🗑 מחק מוצר</Btn>}
         </div>
         <div className="flex gap-2">
           <Btn variant="secondary" onClick={onClose}>ביטול</Btn>
-          <Btn onClick={() => { onSave(form); onClose(); }} disabled={!form.name.trim()}>שמור מוצר</Btn>
+          <Btn onClick={() => { onSave(form); onClose(); }} disabled={!form.name.trim()}>{form.woo ? 'שמור פרטי CRM' : 'שמור מוצר'}</Btn>
         </div>
       </div>
 
@@ -349,6 +355,10 @@ export default function ProductsView({
         {canEdit && <Btn onClick={() => setSelected('new')}>+ מוצר חדש</Btn>}
       </div>
 
+      {state.currentUserRole === 'admin' && state.wooCatalog && <div className="mb-4">
+        <WooConnectButton connected={state.wooCatalog.connected} stale={state.wooCatalog.stale} />
+      </div>}
+
       {products.length === 0 ? (
         <EmptyState icon="📦" title="אין מוצרים עדיין" subtitle="הוסף את המוצר הראשון שלך"
           action={canEdit ? { label: '+ מוצר חדש', onClick: () => setSelected('new') } : undefined} />
@@ -376,6 +386,7 @@ export default function ProductsView({
           onClose={() => setSelected(null)}
           onSave={onSaveProduct}
           onDelete={onDeleteProduct}
+          canWriteWoo={state.currentUserRole === 'admin' && state.wooCatalog?.stale === false}
         />
       )}
     </div>

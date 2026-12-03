@@ -12,6 +12,9 @@ import { validateRequest } from './_lib/auth';
 import { supabaseAdmin }   from './_lib/supabaseAdmin';
 import { AI_USAGE_CATEGORY } from './_lib/aiUsage';
 import familyMembers from './_lib/familyMembers';
+import { handleWoo, projectedWooProducts } from './_lib/woocommerce';
+import { stripWooFields } from '../src/wooCatalog';
+import type { Product } from '../src/types';
 import { permsFor, tabsFor } from './_lib/permissions';
 import type { Permissions } from './_lib/permissions';
 
@@ -23,6 +26,8 @@ export interface Viewer {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.query?.view === 'family') return familyMembers(req, res);
+  const view = req.query?.view;
+  if (typeof view === 'string' && ['woo-connect', 'woo-callback', 'woo-product'].includes(view)) return handleWoo(req, res, view);
   try {
     const crmUser = await validateRequest(req.headers.authorization);
     if (!crmUser) {
@@ -469,7 +474,7 @@ export async function handleGet(res: VercelResponse, v: Viewer) {
     // קונפיגורציה
     users:             usersForViewer(config.users ?? [], v),
     statuses:          config.statuses           ?? [],
-    products:          config.products           ?? [],
+    ...(await projectedWooProducts(config.products ?? [])),
     dropdownOptions:   config.dropdown_options   ?? {},
     customFields:      config.custom_fields      ?? [],
     labels:            config.labels             ?? {},
@@ -603,6 +608,7 @@ export async function handlePatch(req: VercelRequest, res: VercelResponse, v: Vi
       const update: Row = { id: CONFIG_ID, updated_at: new Date().toISOString() };
       for (const k of cfgKeys) update[CONFIG_COLUMNS[k]] = body.config![k] ?? (k === 'dailySummaryEmail' ? '' : null);
       if ('users' in update) update.users = stripPasswords(update.users);
+      if (Array.isArray(update.products)) update.products = update.products.map(p => stripWooFields(p as Product));
       const { data: existing } = await supabaseAdmin.from('crm_config').select('id').eq('id', CONFIG_ID).maybeSingle();
       const { error } = existing
         ? await supabaseAdmin.from('crm_config').update(update).eq('id', CONFIG_ID)

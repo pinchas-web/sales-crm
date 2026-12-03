@@ -362,3 +362,16 @@ export async function apiListFamilyMembers(signal?: AbortSignal): Promise<Family
   const data: { members: FamilyMember[] } = await res.json();
   return data.members;
 }
+
+async function wooPost<T>(view: 'woo-connect' | 'woo-product', data: unknown = {}): Promise<T> {
+  const res = await fetch(`/api/state?view=${view}`, {
+    method: 'POST', headers: await authHeaders(), body: JSON.stringify(data),
+  });
+  const payload = await res.json();
+  if (!res.ok) throw new Error(payload?.error ?? 'שגיאת חיבור ל־WooCommerce');
+  return payload as T;
+}
+export const apiStartWooConnection = () => wooPost<{ url: string }>('woo-connect');
+export const apiUpdateWooProduct = (data: {
+  id: number; expected: string; name: string; regularPrice: string; salePrice: string;
+}) => wooPost<{ item: import('./wooCatalog').WooItem }>('woo-product', data);
