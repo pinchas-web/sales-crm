@@ -13,7 +13,7 @@ import handler from '../api/state';
 
 function check(method = 'GET') {
   const res = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() };
-  const req = { method, query: { view: 'family' }, headers: { authorization: 'Bearer test' } } as VercelRequest;
+  const req = { method, query: { view: 'family' }, headers: { authorization: 'Bearer test' } } as unknown as VercelRequest;
   return handler(req, res as unknown as VercelResponse).then(() => res);
 }
 
