@@ -22,6 +22,12 @@ describe('WooCommerce product projection', () => {
     expect(stripWooFields(list[0])).not.toHaveProperty('woo');
     expect(local.price).toBe(400);
   });
+  it('honors a hidden CRM label while preserving the original Woo data and historical ID', () => {
+    const saved = { ...local, crmHidden: true, crmDisplayName: 'שם פנימי' };
+    const [product] = mergeWooProducts([saved], [store], true, links);
+    expect(product).toMatchObject({ id: local.id, name: 'שם פנימי', active: false, crmHidden: true, woo: { name: store.name, purchasable: true } });
+    expect(stripWooFields(product)).toMatchObject({ crmHidden: true, crmDisplayName: 'שם פנימי' });
+  });
   it('projects new products with stable ids and never treats an unpublished draft as sellable', () => {
     const item = { ...store, id: 123, status: 'draft' };
     expect(mergeWooProducts([], [item], true)[0]).toMatchObject({ id: 'woo-123', active: false });

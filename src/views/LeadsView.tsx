@@ -1197,7 +1197,7 @@ function TableViewLeads({ state, onLeadClick, onUpdateLead, onAddLead, onBulkUpd
           <div className="min-w-36">
             <label className="field-label">מוצר</label>
             <SelectInput value={filterProgram} onChange={setFilterProgram}
-              options={state.products.map(p => ({ value: p.id, label: p.name }))} placeholder="כל המוצרים" />
+              options={state.products.filter(p => !p.crmHidden).map(p => ({ value: p.id, label: p.name }))} placeholder="כל המוצרים" />
           </div>
           <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none self-end pb-1">
             <input type="checkbox" checked={filterHot} onChange={e => setFilterHot(e.target.checked)} className="w-4 h-4" />

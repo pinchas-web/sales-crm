@@ -30,7 +30,7 @@ function ProductCard({ product, onClick }: { product: Product; onClick: () => vo
         <div className="flex items-start justify-between gap-2 mb-1">
           <h3 className="font-bold text-gray-900">{product.name}</h3>
           <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${product.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-            {product.active ? '● פעיל' : '○ לא פעיל'}
+            {product.crmHidden ? 'מוסתר ב־CRM' : product.active ? '● פעיל' : '○ לא פעיל'}
           </span>
         </div>
         <p className="text-xs text-gray-500 mb-2 line-clamp-2">{product.shortDescription}</p>
@@ -184,7 +184,7 @@ function DocumentsEditor({ product, onChange }: {
         <div className="space-y-2">
           {docs.map(d => (
             <div key={d.id} className="flex items-center gap-2 bg-gray-50 rounded-lg p-2.5 border">
-              <span className="text-xs font-bold text-red-700 bg-red-50 rounded px-1.5 py-0.5">{(d.fileUrl.split('.').pop() ?? '').toUpperCase().slice(0, 4)}</span>
+              <span className="text-xs font-bold text-red-700 bg-red-50 rounded px-1.5 py-0.5">{d.fileKey ? (d.fileUrl.split('.').pop() ?? '').toUpperCase().slice(0, 4) : 'קישור'}</span>
               <a href={d.fileUrl} target="_blank" rel="noreferrer" className="flex-1 text-sm font-medium text-blue-700 hover:underline truncate">{d.title}</a>
               <Btn size="xs" variant="danger" onClick={() => onChange({ documents: docs.filter(x => x.id !== d.id) })}>✕</Btn>
             </div>
@@ -282,9 +282,15 @@ function ProductDetailModal({ product, onClose, onSave, onDelete, canWriteWoo }:
             <Textarea value={form.description} onChange={v => setForm(f => ({ ...f, description: v }))} placeholder="תיאור מפורט של המוצר..." rows={4} />
           </div>
           {form.woo ? <WooProductControls product={form} canWrite={canWriteWoo} onUpdated={item => setForm(f => ({
-            ...f, name: item.name, price: Number(item.price) || 0, active: item.status === 'publish' && item.purchasable,
+            ...f, name: f.crmDisplayName || item.name, price: Number(item.price) || 0, active: !f.crmHidden && item.status === 'publish' && item.purchasable,
             woo: { ...item, verified: true },
           }))} /> : <Toggle checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} label="מוצר פעיל (יופיע בבחירת לידים)" />}
+          {form.woo && canWriteWoo && <div className="border-t pt-3 space-y-2">
+            <Input value={form.crmDisplayName ?? ''} onChange={v => setForm(f => ({ ...f, crmDisplayName: v || undefined, name: v.trim() || f.woo!.name }))} placeholder="שם חלופי ב־CRM בלבד" />
+            <Toggle checked={!!form.crmHidden} onChange={v => setForm(f => ({
+              ...f, crmHidden: v, active: !v && f.woo!.status === 'publish' && f.woo!.purchasable && f.woo!.price !== '',
+            }))} label="הסתר מרשימת המוצרים ב־CRM בלבד" />
+          </div>}
         </div>
       )}
 
@@ -343,17 +349,24 @@ export default function ProductsView({
   wooReturn?: 'returned' | 'denied' | null;
 }) {
   const [selected, setSelected] = useState<Product | 'new' | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const canSeeHidden = state.currentUserRole === 'admin' && canEdit;
 
   const modalProduct: Product | null = selected === 'new' ? null : selected;
   const showModal = selected !== null;
   // מי שלא עורך רואה רק מוצרים פעילים — מה שאפשר למכור היום
-  const products = canEdit ? state.products : state.products.filter(p => p.active);
+  const products = state.products.filter(p => (!p.crmHidden || canSeeHidden && showHidden) && (canEdit || p.active));
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-5">
         <h1 className="text-xl font-bold text-gray-800">📦 מוצרים</h1>
-        {canEdit && <Btn onClick={() => setSelected('new')}>+ מוצר חדש</Btn>}
+        <div className="flex flex-wrap justify-end gap-2">
+          {canSeeHidden && state.products.some(p => p.crmHidden) && <Btn variant="secondary" onClick={() => setShowHidden(value => !value)}>
+            {showHidden ? 'הסתר מוצרים מוסתרים' : 'הצג מוצרים מוסתרים'}
+          </Btn>}
+          {canEdit && <Btn onClick={() => setSelected('new')}>+ מוצר חדש</Btn>}
+        </div>
       </div>
 
       {state.currentUserRole === 'admin' && state.wooCatalog && <div className="mb-4">

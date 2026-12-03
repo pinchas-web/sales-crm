@@ -46,8 +46,8 @@ export function mergeWooProducts(local: Product[], items: WooItem[], verified: b
     const existing = byId.get(id);
     return {
       ...existing,
-      id, name: item.name, price: Number(item.price) || 0,
-      active: item.status === 'publish' && item.purchasable && item.price !== '',
+      id, name: existing?.crmDisplayName?.trim() || item.name, price: Number(item.price) || 0,
+      active: !existing?.crmHidden && item.status === 'publish' && item.purchasable && item.price !== '',
       category: existing?.category ?? 'WooCommerce',
       createdAt: existing?.createdAt ?? item.createdAt,
       shortDescription: existing?.shortDescription ?? '',

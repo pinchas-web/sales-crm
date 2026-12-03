@@ -117,6 +117,8 @@ export interface ProductDocument {
 export interface Product {
   id: string;
   woo?: WooItem & { verified: boolean };
+  crmHidden?: boolean;     // hide from the working catalog; retain all history
+  crmDisplayName?: string; // optional private label, never sent to WooCommerce
   name: string;
   shortDescription: string;
   description: string;

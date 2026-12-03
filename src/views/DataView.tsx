@@ -277,7 +277,7 @@ function PipelineTab({ state }: { state: AppState }) {
   })();
 
   // Product interest breakdown
-  const productDist = state.products.map(p => ({
+  const productDist = state.products.filter(p => !p.crmHidden).map(p => ({
     name: p.name,
     value: state.leads.filter(l => l.interestedIn.includes(p.id)).length,
   })).filter(x => x.value > 0);
