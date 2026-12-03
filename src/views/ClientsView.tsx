@@ -8,6 +8,7 @@ import type { AppState, Client, Lead, Product, OnboardingStep } from '../types';
 import { uid, formatDate } from '../utils';
 import { Btn, Input, Modal, Textarea } from '../ui';
 import ContractPanel from '../contracts/ContractPanel';
+import FamilyMembersView from './FamilyMembersView';
 import QuestionnairePanel from '../questionnaires/QuestionnairePanel';
 import { permsOf } from '../permissions';
 import { apiListContractSummaries, type ContractSummary } from '../api';
@@ -256,6 +257,7 @@ export default function ClientsView({
   state: AppState;
   onSaveClient: (c: Client) => void;
 }) {
+  const [view, setView] = useState<'onboarding' | 'family'>('onboarding');
   const [selected, setSelected] = useState<Client | null>(null);
   const [contracts, setContracts] = useState<ContractSummary[]>([]);
   useEffect(() => {
@@ -293,9 +295,21 @@ export default function ClientsView({
   }
 
   const selectedLead = selected ? getLead(selected.leadId) : null;
+  const canViewFamily = state.currentUserRole === 'admin';
+  const navigation = canViewFamily && (
+    <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="תצוגת לקוחות">
+      <Btn variant={view === 'onboarding' ? 'primary' : 'secondary'} onClick={() => setView('onboarding')} aria-pressed={view === 'onboarding'}>קליטת לקוח</Btn>
+      <Btn variant={view === 'family' ? 'primary' : 'secondary'} onClick={() => setView('family')} aria-pressed={view === 'family'}>משפחת ביזנסתרפיה</Btn>
+    </div>
+  );
+  if (canViewFamily && view === 'family') {
+    return <div>{navigation}<FamilyMembersView /></div>;
+  }
+
 
   return (
     <div>
+      {navigation}
       <div className="flex items-center justify-between mb-5">
         <h1 className="text-xl font-bold text-gray-800">🎓 קליטת לקוח</h1>
         <span className="text-sm text-gray-500">{state.clients.length} לקוחות פעילים</span>

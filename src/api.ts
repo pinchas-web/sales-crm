@@ -347,3 +347,18 @@ export async function apiDeleteQuestionnaire(token: string): Promise<void> {
 export async function apiQuestionnairePdfUrl(token: string): Promise<string> {
   return (await qCall<{ url: string }>({ query: `?pdf=${token}` })).url;
 }
+
+export interface FamilyMember {
+  id: number;
+  name: string | null;
+  email: string;
+  linkedInCrm: boolean;
+  verifiedAt: string;
+}
+
+export async function apiListFamilyMembers(signal?: AbortSignal): Promise<FamilyMember[]> {
+  const res = await fetch('/api/family-members', { headers: await authHeaders(), signal });
+  if (!res.ok) throw new Error('טעינת משפחת ביזנסתרפיה נכשלה');
+  const data: { members: FamilyMember[] } = await res.json();
+  return data.members;
+}
