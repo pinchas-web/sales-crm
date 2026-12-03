@@ -13,7 +13,7 @@ import { supabaseAdmin }   from './_lib/supabaseAdmin';
 import { AI_USAGE_CATEGORY } from './_lib/aiUsage';
 import familyMembers from './_lib/familyMembers';
 import { handleWoo, projectedWooProducts } from './_lib/woocommerce';
-import { stripWooFields } from '../src/wooCatalog';
+import { stripWooFields } from './_lib/wooCatalog';
 import type { Product } from '../src/types';
 import { permsFor, tabsFor } from './_lib/permissions';
 import type { Permissions } from './_lib/permissions';

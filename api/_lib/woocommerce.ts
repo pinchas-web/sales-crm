@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { Product } from '../../src/types';
-import { mergeWooProducts, priceInput, SHOP_ORIGIN, shopProductLink, type WooItem } from '../../src/wooCatalog';
+import { mergeWooProducts, priceInput, SHOP_ORIGIN, shopProductLink, type WooItem } from './wooCatalog';
 import { supabaseAdmin } from './supabaseAdmin';
 import { validateRequest } from './auth';
 
