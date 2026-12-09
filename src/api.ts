@@ -19,8 +19,10 @@ import type { Audience } from '../api/_lib/emailTemplate';
 // ── Supabase client ──────────────────────────────────────────────────────────
 // VITE_* משתנים נחשפים לדפדפן — anon key בלבד (לא service role!)
 
-const supabaseUrl  = import.meta.env.VITE_SUPABASE_URL  as string;
-const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+// בלאוויר השרת מגיש את הכתובת ואת המפתח הציבורי בזמן ריצה (/runtime-env.js). ב-Vercel: משתני VITE_ כרגיל.
+const runtimeEnv = (globalThis as { __CRM_ENV?: { supabaseUrl?: string; supabaseAnonKey?: string } }).__CRM_ENV;
+const supabaseUrl  = runtimeEnv?.supabaseUrl     ?? (import.meta.env.VITE_SUPABASE_URL as string);
+const supabaseAnon = runtimeEnv?.supabaseAnonKey ?? (import.meta.env.VITE_SUPABASE_ANON_KEY as string);
 
 // flowType: 'implicit' — מבטיח שקישורי שחזור סיסמא מכילים #type=recovery ב-URL
 // כך ResetPasswordScreen מזוהה מיד עם הטעינה (ללא תלות ב-async events)
