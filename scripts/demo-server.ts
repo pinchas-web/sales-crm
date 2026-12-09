@@ -93,10 +93,10 @@ db.reset({
     automation_rules: [], table_column_prefs: {}, daily_summary_email: '',
   }],
   leads: [
-    { id: 'l1', name: 'ליד לדוגמה א׳', phone: '050-1111111', assigned_to: 'u2', status: 'talk', score: 80, created_at: now, updated_at: now, interested_in: ['p1'] },
-    { id: 'l2', name: 'ליד לדוגמה ב׳', phone: '050-2222222', assigned_to: 'u2', status: 'new',  score: 55, created_at: now, updated_at: now, interested_in: [] },
+    { id: 'l1', name: 'ליד לדוגמה א׳', phone: '050-1111111', email: 'lead-a@example.com', assigned_to: 'u2', status: 'talk', score: 80, created_at: now, updated_at: now, interested_in: ['p1'] },
+    { id: 'l2', name: 'ליד לדוגמה ב׳', phone: '050-2222222', email: 'lead-b@example.com', assigned_to: 'u2', status: 'new',  score: 55, created_at: now, updated_at: now, interested_in: [] },
     { id: 'l3', name: 'ליד לדוגמה ג׳', phone: '050-3333333', assigned_to: 'u3', status: 'new',  score: 70, created_at: now, updated_at: now, interested_in: [] },
-    { id: 'l4', name: 'ליד לדוגמה ד׳', phone: '050-4444444', assigned_to: 'u3', status: 'won',  score: 90, created_at: now, updated_at: now, interested_in: ['p1'], deal_value: 5700 },
+    { id: 'l4', name: 'ליד לדוגמה ד׳', phone: '050-4444444', email: 'client-d@example.com', assigned_to: 'u3', status: 'won',  score: 90, created_at: now, updated_at: now, interested_in: ['p1'], deal_value: 5700 },
     { id: 'l5', name: 'מטופל לדוגמה ה׳', phone: '050-5555555', email: 'demo5@example.com', assigned_to: 'u2', status: 'won', score: 85, created_at: now, updated_at: now, interested_in: ['p2'] },
   ],
   activities: [],
@@ -123,6 +123,7 @@ db.reset({
   lessons: [{ id: 'le1', course_id: 'co1', title: 'שיעור 1', order: 0 }],
   content_items: [],
   marketing_knowledge: [], marketing_messages: [],
+  email_campaigns: [], email_sends: [], email_subscribers: [], email_suppressions: [],
 });
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
@@ -146,6 +147,7 @@ createServer(async (req: IncomingMessage, res: ServerResponse) => {
     status(code: number) { res.statusCode = code; return vres; },
     json(body: unknown) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return vres; },
     setHeader(k: string, v: string) { res.setHeader(k, v); return vres; },
+    send(body: string) { res.end(body); return vres; },
   };
   await handler(vreq, vres);
 }).listen(3001, () => console.log('demo API on http://localhost:3001'));
