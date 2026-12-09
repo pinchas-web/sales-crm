@@ -1,0 +1,326 @@
+# Runs only on what is merged into the deploy branch: checks it (tests, security scan), then deploys it.
+# Pull requests are not checked here, to save a second run of the same code; a change whose check fails
+# is not deployed, and the version that is running stays. For an app made of
+# several services, described in compose.yml.
+# The deploy job proves which repository, workflow and commit it is with GitHub's own signed token,
+# so there is no secret to configure in this repository. APP_ID names the app this repository
+# deploys; the platform deploys a run only to the app it names, and only from this file.
+#
+# Two jobs, two tokens: "build" may push the images (packages: write); "deploy" never sees the code
+# and its token can only read packages. That read-only token is what the server pulls the images with.
+name: deploy
+
+on:
+  push:
+    branches: ["laavir"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      security: ${{ steps.security.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the security scan looks for keys in older commits too.
+          fetch-depth: 0
+      - name: The compose file is valid
+        run: |
+          docker compose config --quiet
+          if docker compose config --no-interpolate --format json | jq -e '[.services[] | has("env_file")] | any' >/dev/null; then
+            echo "::error::env_file is not supported. Set variables in the portal (or with set_env_vars) and refer to them as \${NAME}."
+            exit 1
+          fi
+      - name: The images build
+        run: docker compose build
+      - name: The tests pass
+        # Each built service's tests run in its Dockerfile's "test" stage; a change whose tests fail never goes up.
+        # Without a "test" stage this step only warns. To turn the tests off, remove that stage.
+        run: |
+          set -euo pipefail
+          CFG="$(docker compose config --format json)"
+          found=0
+          for SVC in $(jq -r '.services | to_entries[] | select(.value.build) | .key' <<<"$CFG"); do
+            CTX="$(jq -r --arg s "$SVC" '.services[$s].build.context' <<<"$CFG")"
+            DF="$(jq -r --arg s "$SVC" '.services[$s].build.dockerfile // "Dockerfile"' <<<"$CFG")"
+            case "$DF" in /*) ;; *) DF="$CTX/$DF" ;; esac
+            if grep -qiE '^[[:space:]]*FROM[[:space:]].*[[:space:]]AS[[:space:]]+test[[:space:]]*$' "$DF"; then
+              found=1
+              echo "Tests of $SVC"
+              # The same build arguments as the image that goes up (the build job), so the tests run on that build.
+              mapfile -t ARGS < <(jq -r --arg s "$SVC" '.services[$s].build.args // {} | to_entries[] | "--build-arg=\(.key)=\(.value)"' <<<"$CFG")
+              docker build --target test "${ARGS[@]}" -f "$DF" "$CTX"
+            fi
+          done
+          if [ "$found" = 0 ]; then
+            echo "::warning::This app has no automated tests yet: no Dockerfile has a \"test\" stage. Ask Claude to add them."
+          fi
+      - name: The security scan
+        id: security
+        # Keys and passwords in the code and in its history, components with known vulnerabilities, risky settings in
+        # how the image is built. This step never fails the check: what it finds goes up with the deployment request,
+        # and the platform decides (in the advanced plan, a change with a critical problem does not go up). Nothing
+        # secret leaves this job: a key that is found travels as a short hash of it, never as itself.
+        # To mark a finding as not a problem, add its id and the reason to .laavir-ignore; an owner approves it in the portal.
+        env:
+          SCAN_KIND: compose
+          GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+          TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/security"
+          mkdir -p "$OUT" "$RUNNER_TEMP/trivy-cache"
+          ME="$(id -u):$(id -g)"
+          # Keys: in the files of this version, then in the whole history.
+          docker run --rm --user "$ME" -v "$PWD:/repo:ro" -v "$OUT:/out" "$GITLEAKS_IMAGE" dir /repo --no-banner --exit-code 0 \
+            --report-format json --report-path /out/keys-tree.json >/dev/null 2>"$OUT/keys-tree.err" && touch "$OUT/keys-tree.ok"
+          docker run --rm --user "$ME" -v "$PWD:/repo:ro" -v "$OUT:/out" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            "$GITLEAKS_IMAGE" git /repo --no-banner --exit-code 0 --report-format json --report-path /out/keys-history.json >/dev/null 2>"$OUT/keys-history.err" && touch "$OUT/keys-history.ok"
+          # Components: each image this workflow built, and each public image a compose app runs (a database, a cache).
+          if [ "$SCAN_KIND" = compose ]; then
+            CFG="$(docker compose config --format json)"
+            IMAGES="$(jq -r '.name as $p | .services | to_entries[] | select(.value.build or .value.image) | "\(.key)=\(.value.image // "\($p)-\(.key)")"' <<<"$CFG")"
+            # The Dockerfile each service is built from, as the build step reads it: only those say how what runs is built.
+            jq -r '.services[] | select(.build and (.build.dockerfile_inline | not)) | (.build.dockerfile // "Dockerfile") as $d | if ($d | startswith("/")) then $d else "\(.build.context)/\($d)" end' <<<"$CFG" > "$OUT/built.list" || rm -f "$OUT/built.list"
+          else
+            IMAGES="=app"
+          fi
+          for PAIR in $IMAGES; do
+            SVC="${PAIR%%=*}"; IMG="${PAIR#*=}"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro -v "$OUT:/out" -v "$RUNNER_TEMP/trivy-cache:/root/.cache" "$TRIVY_IMAGE" \
+              image --scanners vuln --list-all-pkgs --format json --quiet --timeout 10m --output "/out/image-${SVC:-app}.json" "$IMG" 2>>"$OUT/images.err" \
+              && touch "$OUT/image-${SVC:-app}.ok"
+            echo "${SVC:-app}" >> "$OUT/images.list"
+          done
+          # How the images are built (the Dockerfiles).
+          docker run --rm -v "$PWD:/repo:ro" -v "$OUT:/out" -v "$RUNNER_TEMP/trivy-cache:/root/.cache" "$TRIVY_IMAGE" \
+            config --format json --quiet --output /out/config.json /repo 2>"$OUT/config.err" && touch "$OUT/config.ok"
+          python3 - "$OUT" "$SCAN_KIND" <<'PY'
+          import base64, gzip, hashlib, json, os, re, sys
+          out, kind = sys.argv[1], sys.argv[2]
+          def load(name):
+              try:
+                  with open(os.path.join(out, name)) as f: return json.load(f)
+              except Exception: return None
+          ok = lambda name: os.path.exists(os.path.join(out, name + '.ok'))
+          # A key is sent as the start of its hash, so the platform can tell one key from another without ever seeing it.
+          digest = lambda s: hashlib.sha256((s or '').encode()).hexdigest()[:16]
+          sample = lambda s: bool(re.match(r'^(sk|pk|rk)_test_', s or ''))
+          # One entry per key and file: the same key in a test fixture and in the code is two entries, so the platform sees both.
+          tree = {(k.get('RuleID', ''), digest(k.get('Secret')), k.get('File', '')) for k in (load('keys-tree.json') or [])}
+          secrets, seen = [], set()
+          for where, name in (('tree', 'keys-tree.json'), ('history', 'keys-history.json')):
+              for k in load(name) or []:
+                  h, rule = digest(k.get('Secret')), k.get('RuleID', '')
+                  f = k.get('File', '')
+                  if (rule, h, f) in seen or (where == 'history' and (rule, h, f) in tree): continue
+                  seen.add((rule, h, f))
+                  secrets.append({'rule': rule, 'file': k.get('File', ''), 'line': k.get('StartLine') or 0, 'hash': h, 'where': where, 'sample': sample(k.get('Secret'))})
+          vulns, sbom, scanned = [], {}, []
+          services = open(os.path.join(out, 'images.list')).read().split() if os.path.exists(os.path.join(out, 'images.list')) else []
+          for svc in services:
+              report = load('image-%s.json' % svc)
+              if not ok('image-' + svc) or report is None: continue
+              scanned.append(svc)
+              for res in report.get('Results') or []:
+                  for p in res.get('Packages') or []:
+                      sbom[(p.get('Name', ''), p.get('Version', ''), res.get('Type', ''))] = {'name': p.get('Name', ''), 'version': p.get('Version', ''), 'type': res.get('Type', '')}
+                  for v in res.get('Vulnerabilities') or []:
+                      vulns.append({'id': v.get('VulnerabilityID', ''), 'pkg': v.get('PkgName', ''), 'installed': v.get('InstalledVersion', ''), 'fixed': v.get('FixedVersion', ''),
+                                    'severity': v.get('Severity', ''), 'service': svc if kind == 'compose' else ''})
+          config = []
+          for res in (load('config.json') or {}).get('Results') or []:
+              for m in res.get('Misconfigurations') or []:
+                  if m.get('Status') == 'FAIL':
+                      config.append({'id': m.get('ID', ''), 'severity': m.get('Severity', ''), 'title': m.get('Title', ''), 'file': res.get('Target', ''), 'service': ''})
+          ignore = []
+          if os.path.exists('.laavir-ignore'):
+              for line in open('.laavir-ignore', encoding='utf-8', errors='replace'):
+                  m = re.match(r'^\s*(sf_[0-9a-f]{16})\s*(.*)$', line)
+                  if m: ignore.append({'id': m.group(1), 'reason': m.group(2).strip()[:300]})
+          # Only what the platform acts on, the most serious first, so a cut never drops what would block a change: keys in the
+          # files before those only in the history, critical and fixable components first, the image settings it names first.
+          rank = {'CRITICAL': 0, 'HIGH': 1}
+          vulns = sorted([v for v in vulns if v['severity'] in rank], key=lambda v: (rank[v['severity']], 0 if v['fixed'] else 1))
+          ds = lambda i: re.sub(r'^(AVD-)?DS-?0*', '', i.upper())  # DS002, DS-0002 and AVD-DS-0002 are all "2"
+          config = sorted([c for c in config if c['severity'] in ('CRITICAL', 'HIGH') or ds(c['id']) in ('1', '2')], key=lambda c: 0 if ds(c['id']) == '2' else 1)
+          # Real keys first: in the code (not a test file, not a known test key), in the files before only in the history.
+          test_path = re.compile(r'(^|/)(tests?|_{2}tests_{2}|spec|specs|fixtures?|e2e|examples?|mocks?)/|\.(test|spec)\.[a-z0-9]+$|(^|/)\.env\.(example|sample|template)$', re.I)
+          secrets.sort(key=lambda s: (1 if s['sample'] or test_path.search(s['file']) else 0, 0 if s['where'] == 'tree' else 1))
+          # step: this step's version (shared/security.ts SCAN_STEP), so the platform can tell an older copy of it.
+          report = {'v': 1, 'step': 3, 'ran': {'secrets': ok('keys-tree') and ok('keys-history'), 'vulns': bool(services) and len(scanned) == len(services), 'config': ok('config')},
+                    'secrets': secrets[:200], 'vulns': vulns[:500], 'config': config[:200], 'sbom': list(sbom.values())[:5000], 'ignore': ignore[:200]}
+          if os.path.exists(os.path.join(out, 'built.list')):
+              report['built'] = sorted({os.path.relpath(os.path.normpath(p), os.getcwd()) for p in open(os.path.join(out, 'built.list')).read().splitlines() if p.strip()})[:50]
+          # Which lists were cut: what a cut list leaves out is not taken as fixed.
+          report['truncated'] = {'secrets': len(secrets) > 200, 'vulns': len(vulns) > 500, 'config': len(config) > 200, 'sbom': len(sbom) > 5000}
+          # Shown here, for whoever reads the check's log: where, never what.
+          for s in secrets: print('::warning file=%s,line=%s,title=Possible key (%s)::A key or password may be in %s. If it is real, replace it at its service and keep the new one as a secret in the portal.' % (s['file'], s['line'] or 1, s['rule'], 'the history of the repository' if s['where'] == 'history' else 'this file'))
+          for v in vulns:
+              if v['severity'] in ('CRITICAL', 'HIGH'): print('::warning title=Vulnerable component::%s %s has %s (%s)%s' % (v['pkg'], v['installed'], v['id'], v['severity'].lower(), ', fixed in ' + v['fixed'] if v['fixed'] else ''))
+          for c in config:
+              if c['severity'] in ('CRITICAL', 'HIGH') or c['id'] in ('DS001', 'DS002'): print('::warning file=%s,title=Image setting (%s)::%s' % (c['file'], c['id'], c['title']))
+          with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as f:
+              f.write('### The security scan\n\nKeys: %d · vulnerable components (critical or high): %d · image settings: %d%s\n' % (
+                  len(secrets), sum(1 for v in vulns if v['severity'] in ('CRITICAL', 'HIGH')), len(config), '' if all(report['ran'].values()) else '\n\nPart of the scan did not run; the platform is told.'))
+          pack = lambda r: base64.b64encode(gzip.compress(json.dumps(r, separators=(',', ':')).encode())).decode()
+          packed = pack(report)
+          # The report reaches the deploy job as one environment variable, which Linux keeps under 128 kB: past 100 kB the list
+          # of components goes first, then the rest is cut.
+          if len(packed) > 100000:
+              report['truncated']['sbom'] = report['truncated']['sbom'] or bool(report['sbom']); report['sbom'] = []; packed = pack(report)
+          if len(packed) > 100000:
+              report['truncated'].update(vulns=report['truncated']['vulns'] or len(report['vulns']) > 200, config=report['truncated']['config'] or len(report['config']) > 50)
+              report.update(vulns=report['vulns'][:200], config=report['config'][:50]); packed = pack(report)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('report=%s\n' % packed)
+          PY
+          # The tools' raw output holds what they found in full: it is not kept (some of it was written as root, by the tools' containers).
+          sudo rm -rf "$OUT" 2>/dev/null || rm -rf "$OUT"
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY: ghcr.io
+    outputs:
+      files: ${{ steps.hand.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and push the images
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          REPO="$REGISTRY/${GITHUB_REPOSITORY,,}"
+          CFG="$(docker compose config --format json)"
+          IMAGES='{}'
+          for SVC in $(jq -r '.services | to_entries[] | select(.value.build) | .key' <<<"$CFG"); do
+            CTX="$(jq -r --arg s "$SVC" '.services[$s].build.context' <<<"$CFG")"
+            DF="$(jq -r --arg s "$SVC" '.services[$s].build.dockerfile // "Dockerfile"' <<<"$CFG")"
+            case "$DF" in /*) ;; *) DF="$CTX/$DF" ;; esac
+            TARGET="$(jq -r --arg s "$SVC" '.services[$s].build.target // empty' <<<"$CFG")"
+            mapfile -t ARGS < <(jq -r --arg s "$SVC" '.services[$s].build.args // {} | to_entries[] | "--build-arg=\(.key)=\(.value)"' <<<"$CFG")
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              ${TARGET:+--target "$TARGET"} "${ARGS[@]}" -f "$DF" -t "$REPO/$SVC:$GITHUB_SHA" "$CTX"
+            docker push "$REPO/$SVC:$GITHUB_SHA"
+            DIGEST="$(docker inspect --format '{{index .RepoDigests 0}}' "$REPO/$SVC:$GITHUB_SHA")"
+            IMAGES="$(jq --arg s "$SVC" --arg d "${DIGEST##*@}" '. + {($s): $d}' <<<"$IMAGES")"
+          done
+          echo "$IMAGES" > images.json
+
+      # Compose's own parser reads the file. Each variable is replaced by a marker the platform turns back
+      # into a reference, so the file is understood in full without any secret.
+      - name: Read the compose file
+        run: |
+          # laavir:normalize
+          set -euo pipefail
+          docker compose config --variables --format json > variables.json
+          # ${NAME:+value} depends on whether NAME is set, which only the server knows: not supported.
+          if jq -e 'any(.[]; .PresenceValue != "")' variables.json >/dev/null; then
+            echo "::error::\${NAME:+value} is not supported in the compose file. Use \${NAME} or \${NAME:-default}."
+            exit 1
+          fi
+          jq -r "keys[] | \"\(.)='@@LAAVIR_VAR:\(.)@@'\"" variables.json > markers.env
+          env -i PATH="$PATH" HOME="$HOME" docker compose --env-file markers.env config --format json > compose.json
+          # Names written without a default (${NAME}, not ${NAME:-…}): a deployment waits until they are set.
+          docker compose config --no-interpolate --format json | jq '[.. | strings | scan("(?<!\\$)\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*)\\}|([A-Za-z_][A-Za-z0-9_]*))") | (.[0] // .[1])] | unique' > required.json
+          # Each default as written (name, default, ":" or nothing), so one variable with two defaults is refused instead of changed.
+          docker compose config --no-interpolate --format json | jq '[.. | strings | scan("(?<!\\$)\\$\\{([A-Za-z_][A-Za-z0-9_]*)(:?)-([^}]*)\\}") | [.[0], .[2], .[1]]] | unique' > defaults.json
+          # laavir:end
+
+      # The deploy job has no checkout: what it sends travels as one output (GitHub allows up to 1 MB per job).
+      - name: Hand the files to the deploy job
+        id: hand
+        run: |
+          set -euo pipefail
+          FILES="$(tar -czf - compose.json variables.json images.json required.json defaults.json | base64 -w0)"
+          if [ "${#FILES}" -gt 900000 ]; then echo "::error::The normalised compose file is too large to hand to the deploy job."; exit 1; fi
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      packages: read
+      id-token: write
+    env:
+      PLATFORM_URL: https://laavir.io
+      APP_ID: a_mixr1J678WhvZVeP
+    steps:
+      - name: Deploy to the server
+        env:
+          FILES: ${{ needs.build.outputs.files }}
+          # Lets the server pull this run's images (packages: read, nothing else). It stops working when this job ends.
+          REGISTRY_TOKEN: ${{ github.token }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          # What the security scan found (the check job), sent with the request. When there is nothing (the step is gone, or
+          # did not run), the request carries no report: in the advanced plan the platform then refuses the change.
+          SECURITY: ${{ needs.check.outputs.security }}
+        run: |
+          set -euo pipefail
+          case "$APP_ID" in
+            a_*) ;;
+            *) echo "::error::APP_ID is not set in this workflow. Get the file again from get_setup_files with the app (or from the app's page in the portal)."; exit 1 ;;
+          esac
+          base64 -d <<<"$FILES" | tar -xzf -
+          # The report goes through files, not arguments: a long list of components would be too long for one.
+          echo null > security.json
+          if [ -n "$SECURITY" ]; then { base64 -d <<<"$SECURITY" | gunzip > security.raw && jq -e 'type == "object"' security.raw >/dev/null && mv security.raw security.json; } 2>/dev/null || true; fi
+          AUDIENCE="$(jq -rn --arg v "$PLATFORM_URL" '$v|@uri')"
+          OIDC="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)"
+          # What to deploy, exactly, signed by GitHub: a second token whose audience is this statement's SHA-256. The server's
+          # agent checks it itself, so whoever runs the platform cannot change what this repository asked for.
+          STATEMENT="$(jq -cn --slurpfile compose compose.json --slurpfile variables variables.json --slurpfile images images.json --slurpfile required required.json --slurpfile defaults defaults.json \
+            --arg app "$APP_ID" '{v: 1, kind: "compose", app: $app, compose: $compose[0], variables: $variables[0], required: $required[0], defaults: $defaults[0], images: $images[0]}')"
+          SIGNED_FOR="$(jq -rn --arg v "laavir-deploy:$(printf '%s' "$STATEMENT" | sha256sum | cut -d' ' -f1)" '$v|@uri')"
+          SIGNED="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$SIGNED_FOR" | jq -r .value)"
+          jq -n --arg statement "$STATEMENT" --arg signed "$SIGNED" --slurpfile security security.json \
+            --arg app "$APP_ID" --arg token "$REGISTRY_TOKEN" --arg msg "$COMMIT_MESSAGE" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{app: $app, attestation: {statement: $statement, token: $signed}, registryToken: $token, commitMessage: $msg, runUrl: $run} + (if $security[0] == null then {} else {security: $security[0]} end)' > body.json
+          RESPONSE="$(curl -sS -w '\n%{http_code}' -X POST "$PLATFORM_URL/api/ci/deployments" \
+            -H "Authorization: Bearer $OIDC" -H 'Content-Type: application/json' --data-binary @body.json)"
+          CODE="$(tail -n1 <<<"$RESPONSE")"
+          JSON="$(sed '$d' <<<"$RESPONSE")"
+          if [ "$CODE" != "201" ]; then
+            echo "::error::$(jq -r '.error // "The platform refused the deployment."' <<<"$JSON" | tr '\n' ' ')"
+            jq -r '.error // empty' <<<"$JSON"
+            exit 1
+          fi
+          STATUS_URL="$(jq -r .statusUrl <<<"$JSON")"
+          STATUS_TOKEN="$(jq -r .statusToken <<<"$JSON")"
+          echo "Deployment $(jq -r .id <<<"$JSON") accepted. Waiting for the server."
+          SEEN=0
+          TOLD=0
+          for _ in $(seq 1 450); do
+            sleep 4
+            STATE="$(curl -sS -H "Authorization: Bearer $STATUS_TOKEN" "$STATUS_URL" || echo '{}')"
+            if [ "$(jq -r '.logHidden // false' <<<"$STATE")" = "true" ]; then
+              # Only a private repository's Actions log gets the deployment log (public and internal ones are read more widely): it stays in the portal.
+              if [ "$TOLD" = 0 ]; then echo "The deployment log is in the portal (this repository is not private): $(jq -r '.portalUrl // ""' <<<"$STATE")"; TOLD=1; fi
+            else
+              LOG="$(jq -r '.log // ""' <<<"$STATE")"
+              if [ -n "$LOG" ]; then printf '%s' "${LOG:$SEEN}"; SEEN=${#LOG}; fi
+            fi
+            case "$(jq -r '.status // ""' <<<"$STATE")" in
+              succeeded) echo; echo "Live at $(jq -r .url <<<"$STATE")"; exit 0 ;;
+              failed) echo; echo "::error::$(jq -r .error <<<"$STATE" | tr '\n' ' ')"; exit 1 ;;
+            esac
+          done
+          echo "::error::The server did not report a result in time."
+          exit 1
