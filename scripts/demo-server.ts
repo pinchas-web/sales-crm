@@ -56,7 +56,9 @@ const routes: Record<string, string> = {
   '/api/questionnaires': '../api/questionnaires',
 };
 
-const today = new Date().toISOString().slice(0, 10);
+const { israelToday, addDays } = await import('../api/_lib/meetings');
+const today = israelToday();
+const day = (n: number) => addDays(today, n);
 const now = new Date().toISOString();
 db.reset({
   crm_users: [
@@ -80,7 +82,9 @@ db.reset({
       { id: 'talk', label: 'בשיחה',       color: '#fef3c7', textColor: '#92400e', order: 1 },
       { id: 'won',  label: 'נסגר ✓',      color: '#dcfce7', textColor: '#166534', order: 2, isFinal: true, isWon: true },
     ],
-    products: [{ id: 'p1', name: 'ביזנסתרפיה', shortDescription: 'תוכנית הדגל', description: 'תיאור לדוגמה של התוכנית:\nלמי היא מתאימה, מה מקבלים, ואיך היא בנויה.', syllabusText: 'מודול 1 — נושא לדוגמה\nמודול 2 — נושא לדוגמה\nמודול 3 — נושא לדוגמה', price: 5700, category: 'תוכנית', active: true, contractTemplateId: 'premium-2026', testimonials: [{ id: 'tm1', name: 'ממליצה לדוגמה', phone: '050-0000009', note: 'ציטוט לדוגמה' }], onboardingSteps: [{ id: 's1', title: 'חתימה על חוזה', order: 0 }, { id: 's2', title: 'תשלום ראשון', order: 1 }] }],
+    products: [{ id: 'p1', name: 'ביזנסתרפיה', shortDescription: 'תוכנית הדגל', description: 'תיאור לדוגמה של התוכנית:\nלמי היא מתאימה, מה מקבלים, ואיך היא בנויה.', syllabusText: 'מודול 1 — נושא לדוגמה\nמודול 2 — נושא לדוגמה\nמודול 3 — נושא לדוגמה', price: 5700, category: 'תוכנית', active: true, contractTemplateId: 'premium-2026', testimonials: [{ id: 'tm1', name: 'ממליצה לדוגמה', phone: '050-0000009', note: 'ציטוט לדוגמה' }], onboardingSteps: [{ id: 's1', title: 'חתימה על חוזה', order: 0 }, { id: 's2', title: 'תשלום ראשון', order: 1 }] },
+      { id: 'p2', name: 'ליווי אישי', shortDescription: 'חבילת פגישות', description: '', price: 3600, category: 'ליווי', active: true, sessionCount: 10, testimonials: [], onboardingSteps: [] },
+      { id: 'p3', name: 'שיחת היכרות', shortDescription: 'פגישה בודדת', description: '', price: 0, category: 'מכירה', active: true, testimonials: [], onboardingSteps: [] }],
     dropdown_options: { sources: ['אתר', 'פייסבוק'], professions: ['מטפל/ת'], audience_types: ['כללי'], programs: ['ביזנסתרפיה'] },
     custom_fields: [], labels: {},
     nav_config: ['home', 'leads', 'clients', 'products', 'tasks', 'data', 'chat', 'courses', 'marketing', 'settings']
@@ -89,22 +93,37 @@ db.reset({
     automation_rules: [], table_column_prefs: {}, daily_summary_email: '',
   }],
   leads: [
-    { id: 'l1', name: 'ליד לדוגמה א׳', phone: '050-1111111', assigned_to: 'u2', status: 'talk', score: 80, created_at: now, updated_at: now, interested_in: ['p1'] },
-    { id: 'l2', name: 'ליד לדוגמה ב׳', phone: '050-2222222', assigned_to: 'u2', status: 'new',  score: 55, created_at: now, updated_at: now, interested_in: [] },
+    { id: 'l1', name: 'ליד לדוגמה א׳', phone: '050-1111111', email: 'lead-a@example.com', assigned_to: 'u2', status: 'talk', score: 80, created_at: now, updated_at: now, interested_in: ['p1'] },
+    { id: 'l2', name: 'ליד לדוגמה ב׳', phone: '050-2222222', email: 'lead-b@example.com', assigned_to: 'u2', status: 'new',  score: 55, created_at: now, updated_at: now, interested_in: [] },
     { id: 'l3', name: 'ליד לדוגמה ג׳', phone: '050-3333333', assigned_to: 'u3', status: 'new',  score: 70, created_at: now, updated_at: now, interested_in: [] },
-    { id: 'l4', name: 'ליד לדוגמה ד׳', phone: '050-4444444', assigned_to: 'u3', status: 'won',  score: 90, created_at: now, updated_at: now, interested_in: ['p1'], deal_value: 5700 },
+    { id: 'l4', name: 'ליד לדוגמה ד׳', phone: '050-4444444', email: 'client-d@example.com', assigned_to: 'u3', status: 'won',  score: 90, created_at: now, updated_at: now, interested_in: ['p1'], deal_value: 5700 },
+    { id: 'l5', name: 'מטופל לדוגמה ה׳', phone: '050-5555555', email: 'demo5@example.com', assigned_to: 'u2', status: 'won', score: 85, created_at: now, updated_at: now, interested_in: ['p2'] },
   ],
   activities: [],
   tasks: [
     { id: 't1', assigned_to: 'u2', note: 'לחזור לליד א׳', due_date: today, done: false, lead_id: 'l1' },
     { id: 't2', assigned_to: 'u3', note: 'לשלוח הצעה לליד ג׳', due_date: today, done: false, lead_id: 'l3' },
+    { id: 't3', assigned_to: 'u1', note: 'לשלוח סיכום פגישה למטופל ה׳', due_date: day(-1), done: false, lead_id: 'l5', type: 'call' },
   ],
-  clients: [{ id: 'c1', lead_id: 'l4', product_id: 'p1', deal_value: 5700, closed_at: now, assigned_to: 'u4', onboarding_progress: {}, custom_steps: [] }],
+  meetings: [
+    { id: 'mt1', lead_id: 'l5', client_id: 'c2', product_id: 'p2', date: today, time: '10:00', duration_min: 60, place: 'הקליניקה', status: 'scheduled', assigned_to: 'u1' },
+    { id: 'mt2', lead_id: 'l1', product_id: 'p3', date: today, time: '13:30', duration_min: 30, link: 'https://zoom.us/j/123456789', status: 'scheduled', assigned_to: 'u1', payment_status: '' },
+    { id: 'mt3', lead_id: 'l5', client_id: 'c2', product_id: 'p2', date: day(-7), time: '10:00', duration_min: 60, place: 'הקליניקה', status: 'held', summary: 'עבדנו על תמחור', homework: 'לכתוב 3 מחירים', assigned_to: 'u1' },
+    { id: 'mt4', lead_id: 'l5', client_id: 'c2', product_id: 'p2', date: day(-14), time: '10:00', duration_min: 60, status: 'held', assigned_to: 'u1' },
+    { id: 'mt5', lead_id: 'l3', product_id: 'p3', date: day(-2), time: '16:00', duration_min: 45, status: 'scheduled', assigned_to: 'u1', payment_status: 'waiting' },
+    { id: 'mt6', lead_id: 'l5', client_id: 'c2', product_id: 'p2', date: day(1), time: '09:30', duration_min: 60, link: 'https://zoom.us/j/987654321', status: 'scheduled', assigned_to: 'u1' },
+    { id: 'mt7', lead_id: 'l2', product_id: 'p3', date: day(1), time: '18:00', duration_min: 30, place: 'בני ברק', status: 'scheduled', assigned_to: 'u1' },
+  ],
+  clients: [
+    { id: 'c1', lead_id: 'l4', product_id: 'p1', deal_value: 5700, closed_at: now, assigned_to: 'u4', onboarding_progress: {}, custom_steps: [] },
+    { id: 'c2', lead_id: 'l5', product_id: 'p2', deal_value: 3600, closed_at: now, assigned_to: 'u1', onboarding_progress: { s1: true }, custom_steps: [], payment_status: 'waiting' },
+  ],
   chat_messages: [], pinned_notes: [],
   courses: [{ id: 'co1', title: 'קורס לדוגמה', description: '', color: '#6366f1', order: 0 }],
   lessons: [{ id: 'le1', course_id: 'co1', title: 'שיעור 1', order: 0 }],
   content_items: [],
   marketing_knowledge: [], marketing_messages: [],
+  email_campaigns: [], email_sends: [], email_subscribers: [], email_suppressions: [],
 });
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
@@ -128,6 +147,7 @@ createServer(async (req: IncomingMessage, res: ServerResponse) => {
     status(code: number) { res.statusCode = code; return vres; },
     json(body: unknown) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return vres; },
     setHeader(k: string, v: string) { res.setHeader(k, v); return vres; },
+    send(body: string) { res.end(body); return vres; },
   };
   await handler(vreq, vres);
 }).listen(3001, () => console.log('demo API on http://localhost:3001'));

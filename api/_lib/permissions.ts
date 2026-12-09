@@ -20,7 +20,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export type TabId =
-  | 'home' | 'leads' | 'clients' | 'products' | 'tasks'
+  | 'home' | 'meetings' | 'leads' | 'clients' | 'products' | 'tasks'
   | 'data' | 'chat' | 'courses' | 'marketing' | 'finance' | 'settings';
 
 /** מפתחות הקונפיגורציה (ראו CONFIG_KEYS ב-src/sync.ts) */
@@ -47,12 +47,16 @@ export interface Permissions {
   manageUsers: boolean;
   /** שולח שאלונים ללקוחות ורואה את התשובות (כולל אבחון מנטלי — מידע אישי רגיש) */
   questionnaires: boolean;
+  /** רואה ומעדכן מצב תשלום של פגישות וחבילות (נציג — לא: הוא עובד רק על לידים) */
+  meetingPayments: boolean;
+  /** שולח דיוור במייל לרשימה, מייבא רשימות ומנהל את רשימת ההסרה (כתיבת טיוטות: הרשאת שיווק) */
+  sendEmail: boolean;
   /** מפתחות קונפיגורציה שמותר לשמור */
   configKeys: ConfigKey[];
 }
 
 const ALL_TABS: TabId[] = [
-  'home', 'leads', 'clients', 'products', 'tasks', 'data', 'chat', 'courses', 'marketing', 'finance', 'settings',
+  'home', 'meetings', 'leads', 'clients', 'products', 'tasks', 'data', 'chat', 'courses', 'marketing', 'finance', 'settings',
 ];
 
 const OFFICE_CONFIG: ConfigKey[] = [
@@ -65,29 +69,30 @@ export const PERMISSIONS: Record<Role, Permissions> = {
     tabs: ALL_TABS,
     allRecords: true, deleteLeads: true,
     viewCourses: true, editCourses: true, marketing: true, editProducts: true,
-    seeAllMoney: true, manageUsers: true, questionnaires: true,
+    seeAllMoney: true, manageUsers: true, questionnaires: true, meetingPayments: true, sendEmail: true,
     configKeys: ['users', ...OFFICE_CONFIG],
   },
   office_manager: {
     tabs: ALL_TABS,
     allRecords: true, deleteLeads: true,
     viewCourses: true, editCourses: false, marketing: true, editProducts: true,
-    seeAllMoney: true, manageUsers: false, questionnaires: true,
+    seeAllMoney: true, manageUsers: false, questionnaires: true, meetingPayments: true, sendEmail: false,
     configKeys: OFFICE_CONFIG,
   },
   secretary: {
-    tabs: ['home', 'leads', 'tasks', 'chat', 'products', 'clients'],
+    tabs: ['home', 'meetings', 'leads', 'tasks', 'chat', 'products', 'clients'],
     allRecords: true, deleteLeads: false,
     viewCourses: false, editCourses: false, marketing: false, editProducts: false,
-    seeAllMoney: false, manageUsers: false, questionnaires: false,
+    seeAllMoney: false, manageUsers: false, questionnaires: false, meetingPayments: true, sendEmail: false,
     configKeys: [],
   },
   salesperson: {
     // מוצרים — צפייה בלבד: תיאור, סילבוס וממליצים בכף היד, כדי למכור
-    tabs: ['home', 'leads', 'tasks', 'chat', 'products'],
+    // פגישות — רק עם הלידים שלו, בלי תשלומים
+    tabs: ['home', 'meetings', 'leads', 'tasks', 'chat', 'products'],
     allRecords: false, deleteLeads: false,
     viewCourses: false, editCourses: false, marketing: false, editProducts: false,
-    seeAllMoney: false, manageUsers: false, questionnaires: false,
+    seeAllMoney: false, manageUsers: false, questionnaires: false, meetingPayments: false, sendEmail: false,
     configKeys: [],
   },
 };

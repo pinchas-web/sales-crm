@@ -5,7 +5,7 @@
 import type { TabId } from './permissions';
 
 /** לשוניות שכל המחלקות עובדות עליהן */
-export const SHARED_TABS: TabId[] = ['home', 'tasks', 'chat', 'data'];
+export const SHARED_TABS: TabId[] = ['home', 'meetings', 'tasks', 'chat', 'data'];
 
 export interface Department {
   id: string;

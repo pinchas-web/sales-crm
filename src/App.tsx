@@ -7,7 +7,9 @@ import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import type { Session } from '@supabase/supabase-js';
 import { supabase, apiLoadState, apiSavePatch, apiGetCurrentUser, SaveError } from './api';
 import { diffState, emptyBase, isEmptyPatch, rebase, snapshot } from './sync';
-import type { AppState, Lead, Activity, Task, Product, Client, ChatMessage, PinnedNote, CustomField, Course, Lesson, ContentItem } from './types';
+import type { AppState, Lead, Activity, Task, Product, Client, ChatMessage, PinnedNote, CustomField, Course, Lesson, ContentItem, Meeting } from './types';
+import type { FollowUpDraft } from './views/meetings/shared';
+import { israelToday } from '../api/_lib/meetings';
 import { SEED_STATE } from './seed';
 import { uid, TODAY, getL, calcScore } from './utils';
 import { permsFor, tabsFor, ROLE_LABELS, isRole } from './permissions';
@@ -26,6 +28,7 @@ import ChatView      from './views/ChatView';
 import SettingsPanel   from './views/SettingsPanel';
 import MarketingView   from './views/MarketingView';
 import FinanceView     from './views/FinanceView';
+import MeetingsView    from './views/MeetingsView';
 
 // ─── State merge ──────────────────────────────────────────────────────────────
 
@@ -39,6 +42,7 @@ function mergeState(parsed: Partial<AppState>): AppState {
       return saved ?? tab;
     }),
     labels: { ...(parsed.labels ?? {}) },
+    meetings: parsed.meetings ?? [],
   };
 }
 
@@ -572,6 +576,58 @@ export default function App() {
     }
   }, [pendingOnboarding]);
 
+  // ── Meetings handlers ─────────────────────────────────────────────────────
+
+  /** שמירת פגישה. "התקיימה" בפעם הראשונה → נרשמת פעילות בתיק הליד; ואם ביקשו — נוצרת משימת המשך */
+  const handleSaveMeeting = useCallback((meeting: Meeting, followUp: FollowUpDraft | null) => {
+    setState(s => {
+      const prev = s.meetings.find(x => x.id === meeting.id);
+      let m = meeting;
+      const tasks = [...s.tasks];
+      let activities = s.activities;
+      let leads = s.leads;
+      if (followUp && !m.followUpTaskId) {
+        const task: Task = {
+          id: uid(), lead_id: m.leadId, due_date: followUp.date, note: followUp.note,
+          assigned_to: s.currentUserId, done: false, type: 'call',
+        };
+        tasks.push(task);
+        m = { ...m, followUpTaskId: task.id };
+      }
+      if (m.status === 'held' && prev?.status !== 'held') {
+        const type = s.products.find(p => p.id === m.productId)?.name;
+        const now = new Date().toISOString();
+        activities = [...activities, {
+          id: uid(), lead_id: m.leadId, date: now, created_by: s.currentUserId, type: 'meeting',
+          note: `פגישה התקיימה${type ? ` (${type})` : ''}${m.summary ? `: ${m.summary}` : ''}`,
+        }];
+        leads = leads.map(l => l.id === m.leadId ? { ...l, lastActivityAt: now, updated_at: now } : l);
+      }
+      const meetings = prev ? s.meetings.map(x => x.id === m.id ? m : x) : [...s.meetings, m];
+      return { ...s, meetings, tasks, activities, leads };
+    });
+  }, []);
+
+  const handleDeleteMeeting = useCallback((id: string) =>
+    setState(s => ({ ...s, meetings: s.meetings.filter(m => m.id !== id) })), []);
+
+  /** איש קשר חדש מתוך טופס הפגישה — נשמר כליד רגיל, משויך למי שיצר אותו */
+  const handleQuickLead = useCallback((name: string, phone: string, email: string): string => {
+    const s = latestRef.current;
+    const first = [...s.statuses].filter(st => !st.isFinal).sort((a, b) => a.order - b.order)[0] ?? s.statuses[0];
+    const now = new Date().toISOString();
+    const lead: Lead = {
+      id: uid(), name, phone, email: email || undefined, source: '', profession: '', audience_type: '', program: '',
+      interestedIn: [], status: first?.id ?? 'new', assigned_to: s.currentUserId, created_at: now, updated_at: now,
+      custom_fields: {}, score: 50, lastActivityAt: now,
+    };
+    handleAddLead(lead);
+    return lead.id;
+  }, [handleAddLead]);
+
+  const handleSetLabel = useCallback((key: string, value: string) =>
+    setState(s => ({ ...s, labels: { ...s.labels, [key]: value } })), []);
+
   // ── Pinned notes handlers ──────────────────────────────────────────────────
 
   const handleAddNote    = useCallback((note: PinnedNote) => setState(s => ({ ...s, pinnedNotes: [...s.pinnedNotes, note] })), []);
@@ -638,6 +694,7 @@ export default function App() {
 
   const NAV_TABS = [
     { id: 'home',     icon: '🏠', defaultLabel: 'ראשי'    },
+    { id: 'meetings', icon: '📅', defaultLabel: 'פגישות'  },
     { id: 'leads',    icon: '👤', defaultLabel: 'לידים'   },
     { id: 'clients',  icon: '🎓', defaultLabel: 'קליטה'   },
     { id: 'products', icon: '📦', defaultLabel: 'מוצרים'  },
@@ -687,6 +744,9 @@ export default function App() {
   const unreadChat = state.chatMessages.filter(m =>
     m.fromUserId !== state.currentUserId && !m.readBy.includes(state.currentUserId)
   ).length;
+
+  const todayIL = israelToday();
+  const todaysMeetings = state.meetings.filter(m => m.date === todayIL && m.status === 'scheduled').length;
 
   const overdueTasks = state.tasks.filter(t =>
     !t.done && t.due_date < TODAY && t.assigned_to === state.currentUserId
@@ -780,7 +840,7 @@ export default function App() {
             {navShared.map(tab => (
               <NavButton key={tab.id} icon={tab.icon} label={tabLabel(tab)}
                 active={shownTab === tab.id} onClick={() => setActiveTab(tab.id)}
-                badge={tab.id === 'chat' ? unreadChat : tab.id === 'tasks' ? overdueTasks : 0} />
+                badge={tab.id === 'chat' ? unreadChat : tab.id === 'tasks' ? overdueTasks : tab.id === 'meetings' ? todaysMeetings : 0} />
             ))}
             {navDepts.length > 0 && <span className="w-px h-5 bg-white/25 mx-1.5 shrink-0" aria-hidden="true" />}
             {navDepts.map(dept => (
@@ -824,6 +884,18 @@ export default function App() {
             onAddNote={handleAddNote}
             onDeleteNote={handleDeleteNote}
             onUpdateNote={handleUpdateNote}
+            showMeetings={allowedTabIds.includes('meetings')}
+          />
+        )}
+        {shownTab === 'meetings' && (
+          <MeetingsView
+            state={effectiveState}
+            onSaveMeeting={handleSaveMeeting}
+            onDeleteMeeting={handleDeleteMeeting}
+            onCreateLead={handleQuickLead}
+            onSaveClient={handleSaveClient}
+            onUpdateTask={handleUpdateTask}
+            onSetLabel={handleSetLabel}
           />
         )}
         {shownTab === 'leads' && (

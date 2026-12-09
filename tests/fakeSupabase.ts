@@ -55,10 +55,18 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   private payload: Row | Row[] | null = null;
   private mode: 'many' | 'single' | 'maybe' = 'many';
   private sortBy: { col: string; asc: boolean } | null = null;
+  private returning = false;
+  private window: { from: number; to: number } | null = null;
+  private max: number | null = null;
+  private conflictKey = 'id';
+  private ignoreDup = false;
 
   constructor(private db: FakeDb, private table: string) {}
 
-  select() { return this; }
+  /** select אחרי update/insert = להחזיר את השורות שהשתנו */
+  select() { if (this.op !== 'select') this.returning = true; return this; }
+  range(from: number, to: number) { this.window = { from, to }; return this; }
+  limit(n: number) { this.max = n; return this; }
   eq(col: string, v: unknown)      { this.filters.push(r => r[col] === v); return this; }
   neq(col: string, v: unknown)     { this.filters.push(r => r[col] !== v); return this; }
   in(col: string, vs: unknown[])   { this.filters.push(r => vs.includes(r[col])); return this; }
@@ -77,7 +85,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   single()      { this.mode = 'single'; return this; }
   maybeSingle() { this.mode = 'maybe'; return this; }
   insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = rows; return this; }
-  upsert(rows: Row | Row[]) { this.op = 'upsert'; this.payload = rows; return this; }
+  upsert(rows: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    this.op = 'upsert'; this.payload = rows;
+    this.conflictKey = opts?.onConflict ?? 'id'; this.ignoreDup = !!opts?.ignoreDuplicates;
+    return this;
+  }
   update(patch: Row)        { this.op = 'update'; this.payload = patch; return this; }
   delete()                  { this.op = 'delete'; return this; }
 
@@ -88,16 +100,18 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.op === 'insert' || this.op === 'upsert') {
       const list = Array.isArray(this.payload) ? this.payload : [this.payload as Row];
       for (const r of list) {
-        const i = rows.findIndex(x => x.id === r.id);
-        if (i >= 0 && this.op === 'upsert') rows[i] = { ...rows[i], ...structuredClone(r) };
+        const key = this.conflictKey;
+        const i = rows.findIndex(x => x[key] === r[key]);
+        if (i >= 0 && this.op === 'upsert') { if (!this.ignoreDup) rows[i] = { ...rows[i], ...structuredClone(r) }; }
         else if (i >= 0) return { data: null, error: { message: 'duplicate key' } };
         else rows.push(structuredClone(r));
       }
       return { data: null, error: null };
     }
     if (this.op === 'update') {
-      rows.forEach((r, i) => { if (this.match(r)) rows[i] = { ...r, ...structuredClone(this.payload as Row) }; });
-      return { data: null, error: null };
+      const changed: Row[] = [];
+      rows.forEach((r, i) => { if (this.match(r)) { rows[i] = { ...r, ...structuredClone(this.payload as Row) }; changed.push(structuredClone(rows[i])); } });
+      return { data: this.returning ? changed : null, error: null };
     }
     if (this.op === 'delete') {
       const keep = rows.filter(r => !this.match(r));
@@ -109,6 +123,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
       const { col, asc } = this.sortBy;
       out = out.sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
     }
+    if (this.window) out = out.slice(this.window.from, this.window.to + 1);
+    if (this.max !== null) out = out.slice(0, this.max);
     if (this.mode === 'single') {
       return out.length === 1 ? { data: out[0], error: null } : { data: null, error: { code: 'PGRST116', message: 'not found' } };
     }
@@ -129,8 +145,11 @@ export function fakeRes() {
   const res = {
     statusCode: 0,
     body: undefined as unknown,
+    headers: {} as Record<string, string>,
     status(code: number) { res.statusCode = code; return res; },
     json(body: unknown) { res.body = body; return res; },
+    send(body: unknown) { res.body = body; return res; },
+    setHeader(k: string, v: string) { res.headers[k.toLowerCase()] = v; return res; },
   };
   return res;
 }
